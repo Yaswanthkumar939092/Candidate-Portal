@@ -199,9 +199,8 @@ function mapApiItemsToRequests(items: any[]): Request[] {
       submittedDate: formattedDate,
       description: item.description || "",
       redirectUrl: item.redirect_url || "",
-      attachment: item.attachment || "",
-
-
+      // The file is private: the list only says one is on file.
+      attachment: item.has_attachment ? "on-file" : "",
     }
   })
 }
@@ -269,18 +268,18 @@ function ActionCenterContent() {
   const handleRequestSubmit = (data: {
     requestType: string
     description: string
-    attachment: string
+    file: File | null
   }) => {
     raiseRequest({
-      ...data,
       request_type: data.requestType,
-      candidate_email: userEmail
+      description: data.description,
+      file: data.file,
     }, {
       onSuccess: () => {
         toast.success("Request created successfully")
       },
       onError: (err) => {
-        toast.error("Error:", err)
+        toast.error(err instanceof Error ? err.message : "Could not create the request")
       },
     })
   }

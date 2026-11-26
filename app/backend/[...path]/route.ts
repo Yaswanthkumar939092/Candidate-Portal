@@ -110,6 +110,8 @@ const ALLOWED_METHODS = new Set([
   // (fix/action-center-caller-scope); before it, the method trusted the email
   // from the query string and returned other candidates' signed offer links.
   "recruitment.api.action_center.get_action_center_items",
+  // Raise a Request: session-scoped, replaces the generic /api/resource route (OPS-968).
+  ...["get_my_raise_requests", "create_raise_request"].map(name => `recruitment.api.candidate_raise_request.${name}`),
   ...["change_password", "set_password", "update_me"].map(name => `recruitment.api.candidate_auth.${name}`),
   "recruitment.api.candidate_portal.get_candidate_portal_form",
   ...["get_post_login_route", "submit_survey"].map(name => `recruitment.api.candidate_portal_survey.${name}`),
@@ -143,6 +145,7 @@ const POST_ONLY_METHODS = new Set([
   "recruitment.dpdp_consent.submit_dpdp_consent",
   ...["change_password", "set_password", "update_me"].map(name => `recruitment.api.candidate_auth.${name}`),
   "recruitment.api.candidate_portal_survey.submit_survey",
+  "recruitment.api.candidate_raise_request.create_raise_request",
   "recruitment.api.channels.pre_offer.submit_application",
   ...["respond", "respond_my_proposal"].map(name => `recruitment.api.ctc_proposal_portal.${name}`),
   ...["submit_form", "upload_file", "submit_my_form", "upload_my_file"].map(name => `recruitment.api.direct_applicant_portal.${name}`),

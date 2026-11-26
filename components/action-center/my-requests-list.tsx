@@ -79,7 +79,7 @@ export function MyRequestsList({
 }: MyRequestsListProps) {
   const router = useRouter()
   const [isOpen, setIsOpen] = useState(false)
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [pdfUrl] = useState<string | null>(null)
   // Same-origin proxy so the PDF iframe loads with the first-party session
   // cookie (iOS Safari ITP-safe). See lib/frappe-base.ts.
   const BASE_URL = frappeApiBase()
@@ -148,15 +148,7 @@ export function MyRequestsList({
                             </span>
                             <div>
                               {req.attachment && (<span className="text-xs text-[#667085] mt-1.5 font-medium dark:text-gray-400 leading-none truncate">
-                                Document:                             <button
-                                  onClick={() => {
-                                    setPdfUrl(`${req.attachment}`)// base url lagana padega
-                                    setIsOpen(true)
-                                  }}
-                                  className="text-accent-foreground underline hover:text-accent-foreground/80 transition-colors"
-                                >
-                                  View
-                                </button>
+                                Document: attached
                               </span>)}
 
                             </div>

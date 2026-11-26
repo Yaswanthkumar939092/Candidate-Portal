@@ -106,7 +106,7 @@ What the backend does with any of these calls — who may read a proposal, how a
 - A9.3: `getJobApplicationForm` picks the campus or careers `get_application_fields` method from `isCampus`, sends `opening` when a job is named and `email`/`campus_invite` only in the campus case, and remaps every returned field into the form shape; any error is logged as `API ERROR:` and answered with `{ fields: [] }` (`lib/services/jobOpeningService.ts:102-139`). [CAND-07-A9.1A] [CAND-07-A9.1B] [CAND-07-A9.3G]
 - A9.4: `draftJobApplicantService.getAllDrafts` gets `recruitment.api.channels.careers.get_draft` with `job_applicant_email`; `deleteDraftJobApplicant` posts `job_applicant_email` and `job_opening` to `.delete_draft` (`lib/services/jobOpeningService.ts:50-75`). [CAND-07-A9.3F]
 - A9.5: `ActionCenterDataService.getActionCenterData` gets `recruitment.api.action_center.get_action_center_items` with `candidate_email` (`lib/services/action-center.ts:4-9`). [CAND-07-A9.4A]
-- A9.6: `ActionCenterMyRequestService` reads the Candidate Raise Request resource with the doctype spelled `Candidate%20Raise%20Request` — already percent-encoded before `FrappeAPI` builds the URL — asking for all fields filtered on `candidate_email`, and returns only the reply's `data` field; `CandidateRaiseRequestService` posts a new request with the unencoded spelling `Candidate Raise Request` and also returns `data` (`lib/services/action-center.ts:12-34`). Both strings are interpolated into the URL and handed to `fetch`, which percent-encodes the space itself, so the two spellings produce the same request path (`lib/frappe-api.ts:158,183`). [CAND-07-A9.2A] [CAND-07-A9.4B]
+- A9.6: `ActionCenterMyRequestService` gets `recruitment.api.candidate_raise_request.get_my_raise_requests` with `page` and `limit` as strings, no e-mail (the server uses the signed-in candidate), and returns the reply's `items`; `CandidateRaiseRequestService` posts one multipart form (`request_type`, `description`, optional `file`) to `recruitment.api.candidate_raise_request.create_raise_request` with the session cookie and returns the reply's `message` (`lib/services/action-center.ts`). The generic `/api/resource/Candidate Raise Request` route is not used: the proxy never opened it. [CAND-07-A9.2A] [CAND-07-A9.4B]
 - A9.7: `SavedJobsService.getSavedJobs` gets `recruitment.api.channels.careers.get_saved_job_openings` with `candidate_email`; `toggleSavedJob` posts `candidate_email` and `job_opening` to `.toggle_saved_job_opening` (`lib/services/savedJobsService.ts:3-23`). [CAND-07-A9.5A] [CAND-07-A9.5B]
 
 ### A10: Job opening, saved job and action centre hooks
@@ -1138,7 +1138,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A9.1B](07-services-and-hooks.md#cand-07-a9-1b) | The e-mail and the invite are sent only when isCampus is true, and the endpoint changes with it. | [`sends the campus e-mail and invite only on the campus endpoint and leaves them off the careers one`](../../../tests/spec/cand-07-job-opening.test.tsx) |
 | [CAND-07-A9.1C](07-services-and-hooks.md#cand-07-a9-1c) | The campus endpoint is used only when isCampus and campus_invite are both set; otherwise the whole payload goes to careers. | [`uses the campus submit endpoint only when the payload carries both the campus flag and the invite`](../../../tests/spec/cand-07-job-opening.test.tsx) |
 | [CAND-07-A9.1D](07-services-and-hooks.md#cand-07-a9-1d) | Page and limit become strings and empty optional values are left out. | [`stringifies the page and limit of the opening list and leaves out an empty search term or e-mail`](../../../tests/spec/cand-07-job-opening.test.tsx) |
-| [CAND-07-A9.2A](07-services-and-hooks.md#cand-07-a9-2a) | The resource call names the percent-encoded doctype with paging and a filter, and only data is returned. | [`asks the Candidate Raise Request resource with a percent-encoded doctype and returns only the data field`](../../../tests/spec/cand-07-job-opening.test.tsx) |
+| [CAND-07-A9.2A](07-services-and-hooks.md#cand-07-a9-2a) | The listing calls the named session-scoped method with paging and returns only items. | [`asks the named Raise Request method for the signed-in candidate and returns only the items`](../../../tests/spec/cand-07-job-opening.test.tsx) |
 | [CAND-07-A9.3A](07-services-and-hooks.md#cand-07-a9-3a) | list_openings is called with page and limit as strings. | [`getJobOpening calls FrappeAPI.get`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.3B](07-services-and-hooks.md#cand-07-a9-3b) | A search term is sent as search_term alongside page and limit. | [`getJobOpening calls FrappeAPI.get with search_term parameter`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.3C](07-services-and-hooks.md#cand-07-a9-3c) | get_invite_openings is called with the invite and the e-mail. | [`getCampusInviteOpenings calls FrappeAPI.get with campus_invite`](../../../tests/lib/services/jobOpeningService.test.ts) |
@@ -1147,7 +1147,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A9.3F](07-services-and-hooks.md#cand-07-a9-3f) | delete_draft is posted with the applicant e-mail and the job opening. | [`deleteDraftJobApplicant calls FrappeAPI.post`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.3G](07-services-and-hooks.md#cand-07-a9-3g) | Backend fields are remapped into the form shape, with `reqd` kept under both names, and a null reply yields an empty list. | [`getJobApplicationForm returns data or fallback`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.4A](07-services-and-hooks.md#cand-07-a9-4a) | get_action_center_items is called with candidate_email. | [`getActionCenterData calls FrappeAPI.get with correct arguments`](../../../tests/lib/services/action-center.test.ts) |
-| [CAND-07-A9.4B](07-services-and-hooks.md#cand-07-a9-4b) | A new request posts to the unencoded doctype and returns only data. | [`createCandidateRaiseRequest calls FrappeAPI.getresourceDocumentData correctly`](../../../tests/lib/services/action-center.test.ts) |
+| [CAND-07-A9.4B](07-services-and-hooks.md#cand-07-a9-4b) | A new request posts one multipart form to the named method and returns the reply. | [`posts one multipart request with the type, description and file, using the session cookie`](../../../tests/lib/services/action-center.test.ts) |
 | [CAND-07-A9.5A](07-services-and-hooks.md#cand-07-a9-5a) | get_saved_job_openings is called with candidate_email. | [`getSavedJobs calls FrappeAPI.get`](../../../tests/lib/services/savedJobsService.test.ts) |
 | [CAND-07-A9.5B](07-services-and-hooks.md#cand-07-a9-5b) | toggle_saved_job_opening is posted with the e-mail and the job id. | [`toggleSavedJob calls FrappeAPI.post`](../../../tests/lib/services/savedJobsService.test.ts) |
 
@@ -1196,14 +1196,14 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-2a"></a>
-#### CAND-07-A9.2A: Raise request listing uses a pre-encoded doctype
+#### CAND-07-A9.2A: Raise request listing uses the named session-scoped method
 
-- Precondition: `FrappeAPI.getresourceDocumentData` is mocked to resolve `{ data: [...] }`.
-- Action: Call `getActionCenterMyRequestService` with a page, a limit and an e-mail.
-- Expected result: The returned value is the reply's `data` array; the call named `Candidate%20Raise%20Request` with the method, page, limit, all fields and the `candidate_email` filter `lib/services/action-center.ts:12-24`
-- Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::asks the Candidate Raise Request resource with a percent-encoded doctype and returns only the data field`
+- Precondition: `FrappeAPI.get` is mocked to resolve `{ items: [...] }`.
+- Action: Call `getActionCenterMyRequestService` with a page and a limit.
+- Expected result: The returned value is the reply's `items` array; the call named `recruitment.api.candidate_raise_request.get_my_raise_requests` with `{ page, limit }` as strings and no e-mail `lib/services/action-center.ts`
+- Test: `tests/spec/cand-07-job-opening.test.tsx::asks the named Raise Request method for the signed-in candidate and returns only the items`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. `FrappeAPI` is mocked, so nothing here pins the URL that would reach the server: the sibling create path spells the same doctype unencoded and both spellings produce the same request path (section 9, G3).
+- Known gaps: `FrappeAPI` is mocked, so nothing here pins the URL that reaches the server or the server's own session check (cn-recruitment `test_candidate_raise_request.py`).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3a"></a>
@@ -1297,12 +1297,12 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 <a id="cand-07-a9-4b"></a>
 #### CAND-07-A9.4B: Raise request creation
 
-- Precondition: `FrappeAPI.getresourceDocumentData` is mocked to resolve `{ data: {...} }`.
-- Action: Call `createCandidateRaiseRequest` with a payload.
-- Expected result: The call names `Candidate Raise Request` with `{ method: "POST", data }` and only the reply's `data` is returned `lib/services/action-center.ts:26-34`
-- Test: mapped: `tests/lib/services/action-center.test.ts::createCandidateRaiseRequest calls FrappeAPI.getresourceDocumentData correctly`
+- Precondition: `fetch` is stubbed to resolve `{ ok: true, json: () => ({ message: {...} }) }`.
+- Action: Call `createCandidateRaiseRequest` with a type, a description and a file.
+- Expected result: One POST to `recruitment.api.candidate_raise_request.create_raise_request` with `credentials: "include"` and a `FormData` holding `request_type`, `description` and `file` (no e-mail); the reply's `message` is returned. A refusal becomes an `Error` with the server's message `lib/services/action-center.ts`
+- Test: `tests/lib/services/action-center.test.ts::posts one multipart request with the type, description and file, using the session cookie`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The doctype spelling differs from the listing path but produces the same request path; see section 9, G3. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch` is stubbed; no real HTTP or Frappe backend.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-5a"></a>

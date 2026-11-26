@@ -5,17 +5,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import React from "react"
 import { RaiseRequestDialog } from "@/components/action-center/raise-request-dialog"
-import { useFileUpload } from "@/lib/hooks/useFileUpload"
-
-// ─── Mock useFileUpload (uses useMutation internally) ──────────────
-vi.mock("@/lib/hooks/useFileUpload", () => ({
-  useFileUpload: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-    isError: false,
-    isSuccess: false,
-  })),
-}))
 
 // ─── Mock UI components ────────────────────────────────────────────
 vi.mock("@/components/ui/dialog", () => ({
@@ -89,7 +78,7 @@ type OnOpenChange = (open: boolean) => void
 type OnSubmit = (data: {
   requestType: string
   description: string
-  attachment: string
+  file: File | null
 }) => void
 
 // ─── Typed mock factories ──────────────────────────────────────────
@@ -177,7 +166,7 @@ describe("RaiseRequestDialog – UI (open)", () => {
 
   it("renders file type restrictions text", () => {
     renderDialog()
-    expect(screen.getByText(/SVG, PNG, JPG or PDF/i)).toBeTruthy()
+    expect(screen.getByText(/PNG, JPG or PDF/i)).toBeTruthy()
   })
 
   it("renders Cancel button", () => {
@@ -352,11 +341,6 @@ describe("RaiseRequestDialog – Cancel & Reset", () => {
 describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Initialize basic operational mock return
-    ;(useFileUpload as any).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false
-    })
   })
 
   it("successfully achieves total submission flow with internal validations complete", async () => {
@@ -379,7 +363,7 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
       expect(onSubmit).toHaveBeenCalledWith({
          requestType: "leave",
          description: "Vaca days requested.",
-         attachment: ""
+         file: null
       })
     })
   })
@@ -403,44 +387,69 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     })
   })
 
-  it("manages precise hook dispatch handlers for positive and terminal file uploads", async () => {
-    // Intercept mutation configurations to capture explicit runtime hooks inside handleFileUpload
-    let optionsBucket: any = null
-    const mutateSpy = vi.fn((file: File, opt: any) => {
-       optionsBucket = opt
-    })
-    ;(useFileUpload as any).mockReturnValue({ mutate: mutateSpy, isPending: false })
-    
-    const { container } = renderDialog()
-    
-    // 1. Locate hidden raw file trigger and append asset (Exercising Line 179 logic)
+  it("keeps a valid file locally and sends it with the request on Submit", async () => {
+    const onSubmit = mockOnSubmit()
+    const { container } = renderDialog({ onSubmit })
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
     const fakeFile = new File(["sample"], "mock_invoice.pdf", { type: "application/pdf" })
-    
+
     fireEvent.change(fileInput, { target: { files: [fakeFile] } })
-    
-    expect(mutateSpy).toHaveBeenCalled()
-    expect(optionsBucket).toBeTruthy()
-    
-    // 2. Synchronously simulate successful mutation arrival -> Satisfies Line 103-106!
-    optionsBucket.onSuccess({ file_url: "https://s3.bucket.com/asset123" })
-    
-    // Verify accurate rendering of persistent attachments list (Line 208-213)
+
     await waitFor(() => {
       expect(screen.getByText("mock_invoice.pdf")).toBeTruthy()
     })
-    
-    // 3. Satisfy the removal vector (Line 214-223 logic)
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "document" } })
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "Need a letter." } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        requestType: "document",
+        description: "Need a letter.",
+        file: fakeFile,
+      })
+    })
+  })
+
+  it("removes the chosen file when Remove is clicked", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["sample"], "mock_invoice.pdf", { type: "application/pdf" })] },
+    })
+
+    await waitFor(() => expect(screen.getByText("mock_invoice.pdf")).toBeTruthy())
     fireEvent.click(screen.getByText("Remove"))
     expect(screen.queryByText("mock_invoice.pdf")).toBeNull()
-    
-    // 4. Satisfy terminal failure branch logic -> Satisfies Line 107-110!
-    fireEvent.change(fileInput, { target: { files: [fakeFile] } })
-    optionsBucket.onError(new Error("Network Blip"))
-    
-    await waitFor(() => {
-       expect(screen.getByText("File upload failed")).toBeTruthy()
+  })
+
+  it("refuses a file type the server does not accept", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })] },
     })
+
+    await waitFor(() => {
+      expect(screen.getByText("Only PDF, PNG or JPG files can be attached")).toBeTruthy()
+    })
+    expect(screen.queryByText("logo.svg")).toBeNull()
+  })
+
+  it("refuses a file over 5MB", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    const big = new File(["x"], "big.pdf", { type: "application/pdf" })
+    Object.defineProperty(big, "size", { value: 5 * 1024 * 1024 + 1 })
+
+    fireEvent.change(fileInput, { target: { files: [big] } })
+
+    await waitFor(() => {
+      expect(screen.getByText("File size must be less than 5MB")).toBeTruthy()
+    })
+    expect(screen.queryByText("big.pdf")).toBeNull()
   })
 
   it("wipes active state artifacts universally upon external dialog termination", async () => {
@@ -461,16 +470,12 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     })
   })
 
-  it("aborts processing early if an empty payload collection is intercepted", async () => {
-     const mutateSpy = vi.fn()
-     ;(useFileUpload as any).mockReturnValue({ mutate: mutateSpy, isPending: false })
-     
-     const { container } = renderDialog()
-     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
-     
-     // Exercises first branch in handleFileUpload (Line 95-99) -> Passing null
-     fireEvent.change(fileInput, { target: { files: null } })
-     
-     expect(mutateSpy).not.toHaveBeenCalled()
+  it("ignores an empty file selection", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+
+    fireEvent.change(fileInput, { target: { files: null } })
+
+    expect(screen.queryByText("Remove")).toBeNull()
   })
 })

@@ -19,7 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useFileUpload } from "@/lib/hooks/useFileUpload"
 
 interface RaiseRequestDialogProps {
   open: boolean
@@ -27,7 +26,7 @@ interface RaiseRequestDialogProps {
   onSubmit?: (data: {
     requestType: string
     description: string
-    attachment: string
+    file: File | null
   }) => void
 }
 
@@ -47,18 +46,17 @@ export function RaiseRequestDialog({
 }: RaiseRequestDialogProps) {
   const [requestType, setRequestType] = useState("")
   const [description, setDescription] = useState("")
-  const [attachment, setAttachment] = useState("") // ✅ URL store hoga
+  const [attachment, setAttachment] = useState<File | null>(null)
   const [fileName, setFileName] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const uploadMutation = useFileUpload()
-
   const resetForm = () => {
     setRequestType("")
     setDescription("")
-    setAttachment("")
+    setAttachment(null)
+    setFileName("")
     setError(null)
   }
 
@@ -79,7 +77,7 @@ export function RaiseRequestDialog({
       onSubmit?.({
         requestType,
         description: description.trim(),
-        attachment,
+        file: attachment,
       })
       resetForm()
       onOpenChange(false)
@@ -93,7 +91,7 @@ export function RaiseRequestDialog({
 
   const handleFileUpload = (file: File | null) => {
     if (!file) {
-      setAttachment("")
+      setAttachment(null)
       setFileName("")
       return
     }
@@ -104,18 +102,14 @@ export function RaiseRequestDialog({
       setError("File size must be less than 5MB")
       return
     }
+    if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+      setError("Only PDF, PNG or JPG files can be attached")
+      return
+    }
 
+    // The file is sent with the request itself; nothing is uploaded before Submit.
     setFileName(file.name)
-
-    uploadMutation.mutate(file, {
-      onSuccess: (data: { file_url: string }) => {
-        setAttachment(data.file_url) // ✅ payload ke liye URL
-      },
-      onError: (err: Error) => {
-        console.error(err)
-        setError("File upload failed")
-      },
-    })
+    setAttachment(file)
   }
   return (
     <Dialog
@@ -206,7 +200,7 @@ export function RaiseRequestDialog({
         or drag and drop
       </p>
       <p className="text-xs text-[#667085] dark:text-slate-400 font-medium">
-        SVG, PNG, JPG or PDF (max. 5MB)
+        PNG, JPG or PDF (max. 5MB)
       </p>
     </div>
   </div>
@@ -229,7 +223,7 @@ export function RaiseRequestDialog({
         className="text-muted-foreground hover:text-destructive font-medium text-xs whitespace-nowrap flex-shrink-0"
         onClick={(e) => {
           e.stopPropagation()
-          setAttachment("")
+          setAttachment(null)
           setFileName("")
         }}
       >

@@ -219,6 +219,7 @@ it.each([
 // caller's Candidate Portal session or a hashed link token in cn-recruitment.
 const READ_METHODS_PORTAL = [
   "recruitment.api.action_center.get_action_center_items",
+  "recruitment.api.candidate_raise_request.get_my_raise_requests",
   "recruitment.api.candidate_portal.get_candidate_portal_form",
   "recruitment.api.candidate_portal_survey.get_post_login_route",
   "recruitment.api.channels.pre_offer.get_application_fields",
@@ -240,6 +241,7 @@ const WRITE_METHODS_PORTAL = [
   "recruitment.api.candidate_auth.set_password",
   "recruitment.api.candidate_auth.update_me",
   "recruitment.api.candidate_portal_survey.submit_survey",
+  "recruitment.api.candidate_raise_request.create_raise_request",
   "recruitment.api.channels.pre_offer.submit_application",
   "recruitment.api.ctc_proposal_portal.respond",
   "recruitment.api.ctc_proposal_portal.respond_my_proposal",
@@ -281,6 +283,9 @@ it.each([
   "recruitment.api.ctc_proposal_portal._proposal_for",
   "recruitment.api.direct_applicant_portal._request_for",
   "recruitment.api.onboarding_files._upload",
+  "recruitment.api.candidate_raise_request.list_requests",
+  "recruitment.api.candidate_raise_request.create_request",
+  "recruitment.api.candidate_raise_request._own_email",
 ])("denies the neighbour %s of a portal method", async (method) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied(`http://portal/backend/api/method/${method}`, { method: "POST", headers: { cookie: "candidate_portal_session=placeholder" } });
@@ -333,4 +338,14 @@ it.each([
 ])("keeps %s denied at the browser proxy", async (path) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied(`http://portal${path}`);
+});
+
+// Raise a Request used the generic resource route, which the proxy never opens.
+// The two named methods above replace it (OPS-968).
+it.each(["GET", "POST", "PUT", "DELETE"])("still denies the generic Candidate Raise Request resource route by %s", async (verb) => {
+  vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
+  await expectDenied("http://portal/backend/api/resource/Candidate%20Raise%20Request", {
+    method: verb,
+    headers: { cookie: "candidate_portal_session=placeholder" },
+  });
 });
