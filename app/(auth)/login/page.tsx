@@ -40,6 +40,15 @@ function LoginFormContent() {
   const [receivedOtpLog, setReceivedOtpLog] = useState<string | null>(null);
   const [receivedPurpose, setReceivedPurpose] = useState<string | null>(null);
 
+  // Email-OTP-only sign-in: password login is off but e-mail OTP login is on.
+  // The candidate gives their e-mail address and signs in with the code sent
+  // to it. Without this branch the page showed "Login unavailable" even though
+  // OTP login was enabled (OPS-967).
+  const otpOnly =
+    settings?.allow_password_login === 0 &&
+    settings?.allow_email_otp_login === 1 &&
+    settings?.enable_email_otp === 1;
+
   const campusEmail = useMemo(() => {
     if (redirectParam && redirectParam.includes("/campus-apply")) {
       const emailMatch = redirectParam.match(/[?&]email=([^&]+)/);
@@ -93,6 +102,21 @@ function LoginFormContent() {
     setIsLoading(true);
 
     try {
+      if (otpOnly) {
+        const response = await auth.requestOtp({
+          identifier: formData.email,
+          purpose: "Login",
+          identifierType: "Email",
+        });
+        setPendingOtpEmail(formData.email);
+        if (response) {
+          if (response.otp_log) setReceivedOtpLog(response.otp_log);
+          if (response.purpose) setReceivedPurpose(response.purpose);
+        }
+        toast.success(`Verification code sent to ${formData.email}`);
+        return;
+      }
+
       if (isPasswordless) {
         const response = await auth.requestEmailSignupOtp({
           email: formData.email,
@@ -217,7 +241,7 @@ function LoginFormContent() {
         <AuthUnavailable title="Login unavailable" message="Candidate portal authentication is disabled." />
       ) : (
         <>
-          {settings.allow_password_login === 1 && (
+          {(settings.allow_password_login === 1 || otpOnly) && (
             <AuthForm
               type="login"
               onSubmit={isSettingPassword ? handleSetPassword : pendingOtpEmail ? handleVerifyLoginOtp : handleLogin}
@@ -227,15 +251,17 @@ function LoginFormContent() {
               otpValue={otp}
               onOtpChange={setOtp}
               onBackToCredentials={resetLoginStep}
-              allowSignup={settings.allow_signup === 1}
+              // Sign-up needs a password, so it is not offered in OTP-only mode.
+              allowSignup={settings.allow_signup === 1 && !otpOnly}
               enableEmailSignup={settings.enable_email_signup === 1}
               isPasswordless={isPasswordless}
+              otpOnly={otpOnly}
               onPasswordlessToggle={setIsPasswordless}
               defaultEmail={campusEmail}
             />
           )}
 
-          {settings.allow_password_login === 0 && (
+          {settings.allow_password_login === 0 && !otpOnly && (
             <AuthUnavailable title="Login unavailable" message="Password login is not enabled for candidate accounts." />
           )}
         </>

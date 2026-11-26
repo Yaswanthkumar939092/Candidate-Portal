@@ -181,18 +181,99 @@ describe("LoginPage – UI Rendering", () => {
     expect(screen.queryByRole("button", { name: /Send OTP/i })).toBeNull();
   });
 
-  it("keeps login unavailable when password login is disabled", async () => {
+  it("keeps login unavailable when password login and email OTP login are both disabled", async () => {
     mockGetAuthSettings.mockResolvedValue({
       ...defaultAuthSettings,
       allow_password_login: 0,
-      allow_email_otp_login: 1,
+      allow_email_otp_login: 0,
       enable_email_otp: 1,
     });
 
     await render(<LoginPage />);
 
     expect(await screen.findByText("Password login is not enabled for candidate accounts.")).toBeTruthy();
-    expect(screen.queryByText("Sign in with email OTP")).toBeNull();
+    expect(screen.queryByPlaceholderText("you@example.com")).toBeNull();
+  });
+
+  it("keeps login unavailable when email OTP login is on but email OTP itself is off (OPS-967)", async () => {
+    mockGetAuthSettings.mockResolvedValue({
+      ...defaultAuthSettings,
+      allow_password_login: 0,
+      allow_email_otp_login: 1,
+      enable_email_otp: 0,
+    });
+
+    await render(<LoginPage />);
+
+    expect(await screen.findByText("Password login is not enabled for candidate accounts.")).toBeTruthy();
+    expect(screen.queryByPlaceholderText("you@example.com")).toBeNull();
+  });
+
+  it("stays on the email step and shows the error when the code request fails in OTP-only mode (OPS-967)", async () => {
+    mockGetAuthSettings.mockResolvedValue({
+      ...defaultAuthSettings,
+      allow_password_login: 0,
+      allow_email_otp_login: 1,
+      enable_email_otp: 1,
+    });
+    mockRequestOtp.mockRejectedValue(new Error("No candidate account found for this identifier."));
+
+    await render(<LoginPage />);
+
+    await user.type(await screen.findByPlaceholderText("you@example.com"), "nobody@example.com");
+    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("No candidate account found for this identifier."));
+    expect(screen.queryByText("Check your email")).toBeNull();
+    expect(screen.getByPlaceholderText("you@example.com")).toBeTruthy();
+    expect(mockVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("offers email-OTP-only sign-in when password login is off but email OTP login is on (OPS-967)", async () => {
+    mockGetAuthSettings.mockResolvedValue({
+      ...defaultAuthSettings,
+      allow_password_login: 0,
+      allow_email_otp_login: 1,
+      enable_email_otp: 1,
+    });
+    mockRequestOtp.mockResolvedValue({ status: "success", purpose: "Login", otp_log: "OTP-1" });
+    mockVerifyOtp.mockResolvedValue({ user: { email: "a@b.com" }, session: null });
+
+    await render(<LoginPage />);
+
+    const email = await screen.findByPlaceholderText("you@example.com");
+    expect(screen.queryByText("Password login is not enabled for candidate accounts.")).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByText("Forgot password?")).toBeNull();
+    expect(screen.queryByText("Create account")).toBeNull();
+
+    await user.type(email, "a@b.com");
+    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+
+    await waitFor(() =>
+      expect(mockRequestOtp).toHaveBeenCalledWith({
+        identifier: "a@b.com",
+        purpose: "Login",
+        identifierType: "Email",
+      }),
+    );
+    expect(mockSignIn).not.toHaveBeenCalled();
+    expect(mockRequestEmailSignupOtp).not.toHaveBeenCalled();
+
+    await screen.findByText("Check your email");
+    const code = document.querySelector("input[inputmode='numeric'], input[autocomplete='one-time-code'], input#otp") as HTMLInputElement | null;
+    expect(code).not.toBeNull();
+    await user.type(code!, "123456");
+    await user.click(screen.getByRole("button", { name: /Verify and continue/i }));
+
+    await waitFor(() =>
+      expect(mockVerifyOtp).toHaveBeenCalledWith(
+        expect.objectContaining({ identifier: "a@b.com", otp: "123456", purpose: "Login", otp_log: "OTP-1" }),
+      ),
+    );
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+    // OTP-only sign-in never drops the user into the set-password step.
+    expect(mockSetPassword).not.toHaveBeenCalled();
   });
 
   it("has a wrapper div with correct background styling class", async () => {
