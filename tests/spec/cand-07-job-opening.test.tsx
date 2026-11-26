@@ -107,19 +107,16 @@ describe("job application form loading", () => {
 
 describe("candidate raise request listing", () => {
   // Spec: CAND-07-A9.2A (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-2a)
-  // Characterization: pins current behaviour, not endorsed.
-  it("asks the Candidate Raise Request resource with a percent-encoded doctype and returns only the data field", async () => {
-    resource.mockResolvedValue({ data: [{ name: "CAND-TEST-REQ-0001" }] })
-    const rows = await ActionCenterMyRequestService.getActionCenterMyRequestService(3, 5, "CAND-TEST-0001@example.invalid")
+  it("asks the named Raise Request method for the signed-in candidate and returns only the items", async () => {
+    get.mockResolvedValue({ status: "success", items: [{ name: "CAND-TEST-REQ-0001" }] })
+    const rows = await ActionCenterMyRequestService.getActionCenterMyRequestService(3, 5)
 
     expect(rows).toEqual([{ name: "CAND-TEST-REQ-0001" }])
-    expect(resource).toHaveBeenCalledWith("Candidate%20Raise%20Request", {
-      method: "GET",
-      page: 3,
-      limit: 5,
-      fields: ["*"],
-      filters: [["candidate_email", "=", "CAND-TEST-0001@example.invalid"]],
+    expect(get).toHaveBeenCalledWith("recruitment.api.candidate_raise_request.get_my_raise_requests", {
+      page: "3",
+      limit: "5",
     })
+    expect(resource).not.toHaveBeenCalled()
   })
 })
 

@@ -132,7 +132,7 @@ describe("useActionCenterMyRequest", () => {
     expect(result.current.data).toEqual(mock)
     expect(
       ActionCenterMyRequestService.getActionCenterMyRequestService
-    ).toHaveBeenCalledWith(1, 10, userEmail)
+    ).toHaveBeenCalledWith(1, 10)
   })
 
   it("query key correct", async () => {
@@ -186,7 +186,7 @@ describe("useCandidateRaiseRequest", () => {
   })
 
   it("creates request", async () => {
-    const payload = { request_type: "general" }
+    const payload = { request_type: "general", description: "Need help" }
     const mock = { name: "REQ-1" }
 
       ; (CandidateRaiseRequestService.createCandidateRaiseRequest as any).mockResolvedValueOnce(
@@ -215,7 +215,7 @@ describe("useCandidateRaiseRequest", () => {
       wrapper: createWrapper(),
     })
 
-    await expect(result.current.mutateAsync({})).rejects.toThrow()
+    await expect(result.current.mutateAsync({} as any)).rejects.toThrow()
 
     consoleErrorSpy.mockRestore()
   })

@@ -33,7 +33,9 @@ Backend methods the front end calls (grouped by hand from a script that listed e
 | `recruitment.api.candidate_home.get_home_content` | GET | `lib/services/home.ts:7` |
 | `recruitment.api.onboarding_dashboard.get_dashboard` | GET | `lib/services/dashboard.ts:8,15` |
 | `recruitment.api.employee_onboarding.update_onboarding_details` | POST | `lib/services/candidate-onboarding.ts:8,35` |
-| `recruitment.api.action_center.get_action_center_items` | GET | `lib/services/action-center.ts:6` |
+| `recruitment.api.action_center.get_action_center_items` | GET | `lib/services/action-center.ts` |
+| `recruitment.api.candidate_raise_request.get_my_raise_requests` | GET | `lib/services/action-center.ts` |
+| `recruitment.api.candidate_raise_request.create_raise_request` | POST (multipart) | `lib/services/action-center.ts` |
 | `recruitment.api.channels.careers.{list_openings, get_draft, get_applied_jobs, get_saved_job_openings, get_application_fields}` | GET | `lib/services/jobOpeningService.ts:27,54,116`, `lib/services/applicantStatusService.ts:29`, `lib/services/savedJobsService.ts:6` |
 | `recruitment.api.channels.careers.{delete_draft, submit_application, toggle_saved_job_opening}` | POST | `lib/services/jobOpeningService.ts:70,96`, `lib/services/savedJobsService.ts:15` |
 | `recruitment.api.channels.campus.{get_invite_openings, get_application_fields}` | GET | `lib/services/jobOpeningService.ts:44,115` |
@@ -55,7 +57,7 @@ Backend methods the front end calls (grouped by hand from a script that listed e
 | `frappe.client.get_meta` | GET | `components/pre-offer-form/ChildTable.tsx:93` (via `FrappeAPI`), `components/jobs/job-applicant/ChildTable.tsx:87` (relative URL, see G6) |
 | `upload_file` (Frappe built-in) | POST multipart | `lib/frappe-api.ts:41` |
 
-Resources (under `/api/resource/`): `Candidate Raise Request`, read as a list and created by `POST` (`lib/services/action-center.ts:14,28`); `Job Opening` and `Employment Type`, read with the API key by the server route (`app/api/public/openings/route.ts:30,36`).
+Resources (under `/api/resource/`): `Job Opening` and `Employment Type`, read with the API key by the server route (`app/api/public/openings/route.ts:30,36`).
 
 Callers of these methods are specced in PWHR-1366 (onboarding, dashboard, jobs, offer, survey) and not here.
 
@@ -244,7 +246,7 @@ None. No scheduler, no server hooks, no patches. The container health check is t
 - G10: `/api/candidate-feature-flags` and `/api/public/*` answer any caller from one shared key. Whether the key is read-only and field-limited is a backend fact not read here. Not filed: backend permission, outside this repo.
 - G11: `tests/components/ui/field-renderer.test.tsx` has one failing test (the `custom_account_number` case: expected `123456`, received `12AB3456`). A full `npx vitest run` at the head that adds this spec gave 161 files, 1 failed, 1992 passed, 3 skipped (1996 tests). It is outside the scope of this clause. Issue: PWHR-1517.
 - G12: Branch drift (see the header). Issue: PWHR-1518.
-- G13: `lib/services/action-center.ts:14` passes the doctype as `Candidate%20Raise%20Request` and `:28` as `Candidate Raise Request`; both reach the same resource. The string is interpolated into the URL and handed to `fetch` (`lib/frappe-api.ts:158,183`), and the URL parser percent-encodes the space itself: `node -e 'console.log(new URL("http://h/api/resource/Candidate Raise Request").pathname)'` printed `/api/resource/Candidate%20Raise%20Request`, the same pathname as the pre-encoded spelling. The pre-encoding at `:14` is therefore redundant, not divergent. Not a defect: the two spellings produce one request. PWHR-1554 was filed on the premise that only one spelling survives; that premise does not hold and the issue needs re-triage.
+- G13: Withdrawn. `lib/services/action-center.ts` no longer reads or writes `Candidate Raise Request` through `/api/resource/`; it calls the named methods `get_my_raise_requests` and `create_raise_request` (OPS-968). PWHR-1554 needs re-triage.
 - G14: Every case stubs `fetch`, the router, the services or the API-key routes; none talks to a real Frappe site. Hosted CI is UNVERIFIED.
 - Statutory source: not applicable.
 

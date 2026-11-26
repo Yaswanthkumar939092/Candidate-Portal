@@ -126,6 +126,7 @@ vi.mock("@/lib/hooks/useAcationCenter", () => ({
   }),
   useCandidateRaiseRequest: vi.fn().mockReturnValue({
     mutate: vi.fn(),
+    mutateAsync: vi.fn().mockResolvedValue({ status: "success", name: "CR-1" }),
   }),
 }));
 
@@ -558,7 +559,7 @@ describe("ActionCenterPage – Raise Request Dialog UI", () => {
   it("shows file upload area with instructions", async () => {
     await openDialog();
     expect(screen.getByText(/Click to upload/)).toBeTruthy();
-    expect(screen.getByText(/SVG, PNG, JPG or PDF/)).toBeTruthy();
+    expect(screen.getByText(/PNG, JPG or PDF/)).toBeTruthy();
   });
 
   it("shows Cancel button", async () => {

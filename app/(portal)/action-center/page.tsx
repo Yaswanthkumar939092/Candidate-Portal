@@ -199,9 +199,8 @@ function mapApiItemsToRequests(items: any[]): Request[] {
       submittedDate: formattedDate,
       description: item.description || "",
       redirectUrl: item.redirect_url || "",
-      attachment: item.attachment || "",
-
-
+      // The file is private: the list only says one is on file.
+      attachment: item.has_attachment ? "on-file" : "",
     }
   })
 }
@@ -230,10 +229,10 @@ function ActionCenterContent() {
     data: actionCenterMyRequestData,
   } = useActionCenterMyRequest({
     page: 1,
-    limit: 100000,
+    limit: 50,
     userEmail: userEmail as string
   })
-  const { mutate: raiseRequest } = useCandidateRaiseRequest()
+  const { mutateAsync: raiseRequest } = useCandidateRaiseRequest()
   // Derive tasks from API response; fall back to empty array while loading
   const tasks: Task[] = actionCenterData?.items
     ? mapApiItemsToTasks(actionCenterData.items)
@@ -266,23 +265,18 @@ function ActionCenterContent() {
   const currentAcceptedCount =
     activeTab === "tasks" ? acceptedTaskCount : acceptedRequestCount
 
-  const handleRequestSubmit = (data: {
+  // Rejects on a server refusal; the dialog shows the message and keeps what was typed.
+  const handleRequestSubmit = async (data: {
     requestType: string
     description: string
-    attachment: string
+    file: File | null
   }) => {
-    raiseRequest({
-      ...data,
+    await raiseRequest({
       request_type: data.requestType,
-      candidate_email: userEmail
-    }, {
-      onSuccess: () => {
-        toast.success("Request created successfully")
-      },
-      onError: (err) => {
-        toast.error("Error:", err)
-      },
+      description: data.description,
+      file: data.file,
     })
+    toast.success("Request created successfully")
   }
 
   return (
