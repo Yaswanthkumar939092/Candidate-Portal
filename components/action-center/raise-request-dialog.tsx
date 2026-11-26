@@ -23,11 +23,12 @@ import {
 interface RaiseRequestDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** May return a promise: the dialog stays open, with the text kept, until it resolves. */
   onSubmit?: (data: {
     requestType: string
     description: string
     file: File | null
-  }) => void
+  }) => void | Promise<void>
 }
 
 /**
@@ -74,7 +75,7 @@ export function RaiseRequestDialog({
     setError(null)
 
     try {
-      onSubmit?.({
+      await onSubmit?.({
         requestType,
         description: description.trim(),
         file: attachment,
@@ -159,6 +160,7 @@ export function RaiseRequestDialog({
               id="req-description"
               placeholder="Please describe your request in detail..."
               rows={10}
+              maxLength={2000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="resize-none rounded-lg border border-slate-200 dark:border-slate-800 outline-none p-3.5 text-sm placeholder:text-slate- focus:ring-4 focus:ring-slate-100 shadow-xs"

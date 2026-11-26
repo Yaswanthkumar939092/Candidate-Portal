@@ -126,6 +126,7 @@ vi.mock("@/lib/hooks/useAcationCenter", () => ({
   }),
   useCandidateRaiseRequest: vi.fn().mockReturnValue({
     mutate: vi.fn(),
+    mutateAsync: vi.fn().mockResolvedValue({ status: "success", name: "CR-1" }),
   }),
 }));
 

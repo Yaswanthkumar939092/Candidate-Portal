@@ -229,10 +229,10 @@ function ActionCenterContent() {
     data: actionCenterMyRequestData,
   } = useActionCenterMyRequest({
     page: 1,
-    limit: 100000,
+    limit: 50,
     userEmail: userEmail as string
   })
-  const { mutate: raiseRequest } = useCandidateRaiseRequest()
+  const { mutateAsync: raiseRequest } = useCandidateRaiseRequest()
   // Derive tasks from API response; fall back to empty array while loading
   const tasks: Task[] = actionCenterData?.items
     ? mapApiItemsToTasks(actionCenterData.items)
@@ -265,23 +265,18 @@ function ActionCenterContent() {
   const currentAcceptedCount =
     activeTab === "tasks" ? acceptedTaskCount : acceptedRequestCount
 
-  const handleRequestSubmit = (data: {
+  // Rejects on a server refusal; the dialog shows the message and keeps what was typed.
+  const handleRequestSubmit = async (data: {
     requestType: string
     description: string
     file: File | null
   }) => {
-    raiseRequest({
+    await raiseRequest({
       request_type: data.requestType,
       description: data.description,
       file: data.file,
-    }, {
-      onSuccess: () => {
-        toast.success("Request created successfully")
-      },
-      onError: (err) => {
-        toast.error(err instanceof Error ? err.message : "Could not create the request")
-      },
     })
+    toast.success("Request created successfully")
   }
 
   return (

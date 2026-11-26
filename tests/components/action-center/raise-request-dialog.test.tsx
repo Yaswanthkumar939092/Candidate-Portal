@@ -38,9 +38,10 @@ vi.mock("@/components/ui/label", () => ({
 }))
 
 vi.mock("@/components/ui/textarea", () => ({
-  Textarea: ({ placeholder, value, onChange, id }: any) => (
+  Textarea: ({ placeholder, value, onChange, id, maxLength }: any) => (
     <textarea
       id={id}
+      maxLength={maxLength}
       placeholder={placeholder}
       value={value}
       onChange={onChange}
@@ -450,6 +451,46 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
       expect(screen.getByText("File size must be less than 5MB")).toBeTruthy()
     })
     expect(screen.queryByText("big.pdf")).toBeNull()
+  })
+
+  it("caps the description at the 2000 characters the server accepts", () => {
+    const { container } = renderDialog()
+
+    expect(container.querySelector("textarea")!.getAttribute("maxlength")).toBe("2000")
+  })
+
+  it("stays open and keeps what was typed when the server refuses the request", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("The file content does not match its type."))
+    const onOpenChange = mockOpenChange()
+    const { container } = renderDialog({ onSubmit, onOpenChange })
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "document" } })
+    const area = container.querySelector("textarea") as HTMLTextAreaElement
+    fireEvent.change(area, { target: { value: "Need a letter." } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() => {
+      expect(screen.getByText("The file content does not match its type.")).toBeTruthy()
+    })
+    expect(area.value).toBe("Need a letter.")
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  })
+
+  it("closes only after the server accepts the request", async () => {
+    let accept: () => void = () => {}
+    const onSubmit = vi.fn().mockReturnValue(new Promise<void>((resolve) => { accept = resolve }))
+    const onOpenChange = mockOpenChange()
+    const { container } = renderDialog({ onSubmit, onOpenChange })
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "general" } })
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "Hello" } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+
+    accept()
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
   it("wipes active state artifacts universally upon external dialog termination", async () => {
