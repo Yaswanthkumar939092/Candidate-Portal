@@ -130,6 +130,7 @@ describe("careers shell for a signed-in visitor", () => {
   // Spec: CAND-01-A1.3B (docs/spec/clauses/01-overview-routing-and-session.md#cand-01-a1-3b)
   // Characterization: pins current behaviour, not endorsed.
   it("renders the careers header and children for a guest and does not redirect", () => {
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_SMART_MATCH", "true")
     mockUseAuth.mockReturnValue({ user: null, isLoading: false })
     mockPathname.mockReturnValue("/ai-match")
     render(<CareersShell><p>careers body</p></CareersShell>)
@@ -140,5 +141,14 @@ describe("careers shell for a signed-in visitor", () => {
     for (const link of screen.getAllByRole("link", { name: "Home" })) expect(link.getAttribute("aria-current")).toBeNull()
     expect(screen.getByRole("link", { name: "Login" }).getAttribute("href")).toBe("/login?redirect=%2Fdashboard")
     expect(mockReplace).not.toHaveBeenCalled()
+    vi.unstubAllEnvs()
+  })
+
+  it("omits the AI Resume / Job Match tab while the smart-match flag is off", () => {
+    mockUseAuth.mockReturnValue({ user: null, isLoading: false })
+    mockPathname.mockReturnValue("/jobs")
+    render(<CareersShell><p>careers body</p></CareersShell>)
+    expect(screen.queryByRole("link", { name: "AI Resume / Job Match" })).toBeNull()
+    expect(screen.getAllByRole("link", { name: "All Open Jobs" })).toHaveLength(2)
   })
 })
