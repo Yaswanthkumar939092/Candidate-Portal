@@ -45,7 +45,7 @@ export default function CareersHomePage() {
     <div className="space-y-12">
       <HomePromo fallback={<WhyFallback />} />
 
-      <section className="grid gap-4 md:grid-cols-2">
+      <section className={isSmartMatchEnabled() ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
         {isSmartMatchEnabled() && (
         <Link href="/ai-match" className="group">
           <Card className="h-full rounded-2xl transition-shadow group-hover:shadow-md">

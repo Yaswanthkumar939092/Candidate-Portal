@@ -38,6 +38,7 @@ jobs:
             NEXT_PUBLIC_FRAPPE_URL=${{ vars.NEXT_PUBLIC_FRAPPE_URL }}
             NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
             NEXT_PUBLIC_LINKEDIN_CLIENT_ID=${{ vars.NEXT_PUBLIC_LINKEDIN_CLIENT_ID }}
+            NEXT_PUBLIC_ENABLE_SMART_MATCH=${{ vars.NEXT_PUBLIC_ENABLE_SMART_MATCH }}
       - name: Container contract
         run: bash scripts/container-smoke.sh candidate-portal:${{ github.sha }}
       - name: SBOM

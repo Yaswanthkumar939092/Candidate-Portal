@@ -144,6 +144,7 @@ describe("careers shell for a signed-in visitor", () => {
     vi.unstubAllEnvs()
   })
 
+  // Spec: CAND-01-A1.5E (docs/spec/clauses/01-overview-routing-and-session.md#cand-01-a1-5e)
   it("omits the AI Resume / Job Match tab while the smart-match flag is off", () => {
     mockUseAuth.mockReturnValue({ user: null, isLoading: false })
     mockPathname.mockReturnValue("/jobs")

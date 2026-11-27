@@ -32,4 +32,18 @@ describe("public careers home", () => {
     render(<CareersHomePage />);
     expect(screen.getByText("AI Resume / Job Match")).toBeInTheDocument();
   });
+  // Spec: CAND-01-A1.5A (docs/spec/clauses/01-overview-routing-and-session.md#cand-01-a1-5a)
+  it("lays the cards out in one column when only All Open Jobs shows, two when the AI card is on too (OPS-1018)", () => {
+    const { unmount } = render(<CareersHomePage />);
+    const grid = screen.getByText("All Open Jobs").closest("section")!;
+    expect(grid.className).not.toContain("md:grid-cols-2");
+    expect(grid.querySelectorAll("a")).toHaveLength(1);
+    unmount();
+
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_SMART_MATCH", "true");
+    render(<CareersHomePage />);
+    const twoUp = screen.getByText("All Open Jobs").closest("section")!;
+    expect(twoUp.className).toContain("md:grid-cols-2");
+    expect(twoUp.querySelectorAll("a")).toHaveLength(2);
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import PublicJobsPage from "@/app/(public)/jobs/page";
 import { usePublicOpenings } from "@/lib/hooks/usePublicOpenings";
@@ -6,7 +6,9 @@ import type { PublicOpening } from "@/types/public-job";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/lib/hooks/usePublicOpenings", () => ({ usePublicOpenings: vi.fn() }));
-vi.mock("@/components/careers/resume-dropzone", () => ({ ResumeDropzone: () => null }));
+vi.mock("@/components/careers/resume-dropzone", () => ({
+  ResumeDropzone: ({ title }: { title?: string }) => <div data-testid="resume-dropzone">{title}</div>,
+}));
 
 const opening = (id: string, title: string, evergreen = false): PublicOpening => ({
   id,
@@ -93,5 +95,46 @@ describe("PublicJobsPage shared job link", () => {
     visit("?job=HR-OPN-1");
     render(<PublicJobsPage />);
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+  });
+});
+
+
+describe("PublicJobsPage resume drop and the smart-match flag (OPS-1018)", () => {
+  const withOpenings = (data: PublicOpening[]) =>
+    vi.mocked(usePublicOpenings).mockReturnValue({ data, isLoading: false, isError: false, refetch: vi.fn() } as never);
+
+  beforeEach(() => visit(""));
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Spec: CAND-01-A1.5B (docs/spec/clauses/01-overview-routing-and-session.md#cand-01-a1-5b)
+  it("offers no resume drop while the smart-match flag is off, under the list or on the empty state", () => {
+    withOpenings(OPENINGS);
+    const { unmount } = render(<PublicJobsPage />);
+    expect(screen.getByText("Backend Developer")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Resume drop" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Can.t find the right role/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("resume-dropzone")).not.toBeInTheDocument();
+    unmount();
+
+    withOpenings([]);
+    render(<PublicJobsPage />);
+    expect(screen.getByRole("heading", { name: "No open jobs right now" })).toBeInTheDocument();
+    expect(screen.queryByText(/Drop your resume/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("resume-dropzone")).not.toBeInTheDocument();
+  });
+
+  // Spec: CAND-01-A1.5C (docs/spec/clauses/01-overview-routing-and-session.md#cand-01-a1-5c)
+  it("offers the resume drop under the list and on the empty state when the flag is on", () => {
+    vi.stubEnv("NEXT_PUBLIC_ENABLE_SMART_MATCH", "true");
+    withOpenings(OPENINGS);
+    const { unmount } = render(<PublicJobsPage />);
+    expect(within(screen.getByRole("region", { name: "Resume drop" })).getByTestId("resume-dropzone")).toBeInTheDocument();
+    unmount();
+
+    withOpenings([]);
+    render(<PublicJobsPage />);
+    const empty = screen.getByRole("region", { name: "No matching jobs" });
+    expect(within(empty).getByText(/Drop your resume/)).toBeInTheDocument();
+    expect(within(empty).getByTestId("resume-dropzone")).toBeInTheDocument();
   });
 });

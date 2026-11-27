@@ -141,10 +141,15 @@ export default function OpenJobsPage() {
   const [carriedResume, setCarriedResume] = useState<File | null>(null);
 
   // Arriving from the public careers page after login: open AI Resume / Job Match
-  // and analyse the resume the visitor dropped before logging in.
+  // and analyse the resume the visitor dropped before logging in. With the feature
+  // off, a resume parked earlier is taken and dropped, so the file does not stay
+  // in the browser's storage with nothing to read it (OPS-1018).
   useEffect(() => {
-    if (!smartMatchEnabled) return;
     if (new URLSearchParams(window.location.search).get("tab") !== "smart-match") return;
+    if (!smartMatchEnabled) {
+      void takePendingResume();
+      return;
+    }
     setActiveTab("smart-match");
     void takePendingResume().then(setCarriedResume);
   }, [smartMatchEnabled]);

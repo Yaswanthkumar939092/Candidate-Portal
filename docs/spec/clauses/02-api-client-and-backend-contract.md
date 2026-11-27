@@ -207,6 +207,7 @@ Names only. Readers are from a script run over `app/`, `lib/`, `components/` and
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `lib/supabase.ts:4-5`, `lib/supabase-admin.ts:7-8` | legacy modules only (G5); `Dockerfile:19-20,33` and `docker-compose.yml:6-7,24` still pass them |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL`, `FROM_NAME` | `lib/services/email.ts:89-99` | legacy module only (G5) |
 | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_LINKEDIN_CLIENT_ID` | `Dockerfile:21,23-24,28,30-31`, `docker-compose.yml:8,10-11,20,22-23`; no source file under `app/`, `lib/` or `components/` reads them | build arguments with no reader |
+| `NEXT_PUBLIC_ENABLE_SMART_MATCH` | `lib/careers/smart-match-flag.ts`; build argument in `Dockerfile` and `docker-compose.yml`; repository variable in `.github/workflows/release-develop.yml` and `.github/workflows/uat-image.yml` (not passed by `pr-checks.yml`, so PR images keep it off) | shows AI Resume / Job Match and the resume drop when exactly `true` (SPEC-CAND-01 A1.9) |
 | `NODE_ENV` | `next.config.ts:6`, `app/(portal)/job_offer/page.tsx:287`, `lib/utils/errors.ts:158,173,233,241` | development image host; test branch; error detail |
 | `PORT` | `docker-compose.yml:15`; image sets `PORT=3000` (`Dockerfile:42`) | listen port |
 

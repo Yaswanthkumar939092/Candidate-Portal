@@ -15,6 +15,7 @@ import { applyJobPath } from "@/lib/careers/job-route";
 import { loginHref, SHARED_JOB_PARAM } from "@/lib/careers/login-redirect";
 import { matchesQuery } from "@/lib/careers/openings";
 import { usePublicOpenings } from "@/lib/hooks/usePublicOpenings";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 import type { PublicOpening } from "@/types/public-job";
 
 const GROUPS = [
@@ -24,6 +25,9 @@ const GROUPS = [
 
 export default function PublicJobsPage() {
   const router = useRouter();
+  // The resume drop hands the file to Smart Career Match after login; with the
+  // feature off nothing would read it, so the drop is not offered (OPS-1018).
+  const smartMatchEnabled = isSmartMatchEnabled();
   const { data: openings, isLoading, isError, refetch } = usePublicOpenings();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<PublicOpening | null>(null);
@@ -99,10 +103,14 @@ export default function PublicJobsPage() {
           <h2 className="text-lg font-semibold">
             {searching ? `No jobs found for “${query.trim()}”` : "No open jobs right now"}
           </h2>
-          <p className="mb-4 mt-1 text-sm text-muted-foreground">
-            Drop your resume and our recruiters will reach out when a suitable role opens.
-          </p>
-          <ResumeDropzone title="Put your resume here" />
+          {smartMatchEnabled && (
+            <>
+              <p className="mb-4 mt-1 text-sm text-muted-foreground">
+                Drop your resume and our recruiters will reach out when a suitable role opens.
+              </p>
+              <ResumeDropzone title="Put your resume here" />
+            </>
+          )}
         </section>
       )}
 
@@ -152,7 +160,7 @@ export default function PublicJobsPage() {
         </Tabs>
       )}
 
-      {results.length > 0 && (
+      {smartMatchEnabled && results.length > 0 && (
         <section className="rounded-2xl border bg-card p-6" aria-label="Resume drop">
           <h2 className="text-lg font-semibold">Can&apos;t find the right role?</h2>
           <p className="mb-4 mt-1 text-sm text-muted-foreground">

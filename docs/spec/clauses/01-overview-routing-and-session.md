@@ -66,9 +66,10 @@ The pages of the onboarding, dashboard, jobs, offer and survey flows are specced
 - A1.3: On `/survey` the `(portal)` layout shows `SurveyOfferNavigation` instead of `PortalNavigation`; on `/profile` it passes `hideNavLinks` to `PortalNavigation`; the content area gets the top padding class `pt-16` whenever either navigation is shown (`app/(portal)/layout.tsx:28-29,59-61`). [CAND-01-A1.1B]
 - A1.4: The `(public)` layout asks the server for the flag `careers_public_enabled`; when it is not true it calls `redirect("/login")`, otherwise it renders `CareersShell` around the page (`app/(public)/layout.tsx:8-12`). [CAND-01-A1.2A]
 - A1.5: `CareersShell` renders nothing for a signed-in user and, from an effect, replaces the URL with the portal page that matches the careers page (`/` → `/dashboard`, `/ai-match` → `/open-jobs?tab=smart-match`, `/jobs` → `/open-jobs`, anything else → `/dashboard`) (`components/careers/careers-shell.tsx:30-34`, `lib/careers/login-redirect.ts:10-14,25`). [CAND-01-A1.3A]
-- A1.6: For a guest, `CareersShell` renders a header with three tabs (Home, AI Resume / Job Match, All Open Jobs) twice (desktop and mobile navigation), marks the tab for the current path with `aria-current="page"`, and shows a Login link to `/login?redirect=%2Fdashboard` (`components/careers/careers-shell.tsx:13-17,44-63,67-83`). [CAND-01-A1.3B]
+- A1.6: For a guest, `CareersShell` renders a header with the tabs Home, AI Resume / Job Match and All Open Jobs (the AI tab only while the smart-match flag is on, A1.9) twice (desktop and mobile navigation), marks the tab for the current path with `aria-current="page"`, and shows a Login link to `/login?redirect=%2Fdashboard` (`components/careers/careers-shell.tsx:13-17,44-63,67-83`). [CAND-01-A1.3B] [CAND-01-A1.5E]
 - A1.7: `CareersShell` does not read the loading flag of auth; a guest sees the header while the session check is still running (`components/careers/careers-shell.tsx:27`). No case covers this (section 10).
 - A1.8: `/campus-apply` pushes a signed-out visitor to `/login?redirect=<encoded /campus-apply plus its whole query string>` once loading is done, shows "Verifying authorization status..." while loading, and renders nothing when there is no user (`app/campus-apply/page.tsx:42-48,81-96`). [CAND-01-A1.4A] [CAND-01-A1.4B]
+- A1.9: AI Resume / Job Match (Smart Career Match) is behind the build-time flag `NEXT_PUBLIC_ENABLE_SMART_MATCH`; `isSmartMatchEnabled()` is true only when it is exactly `true` (`lib/careers/smart-match-flag.ts`). While it is off (the default): the careers header has no AI tab (A1.6); the careers home shows only the All Open Jobs card, in a single-column grid, and gets the two-column `md:grid-cols-2` grid only when the AI card shows too (`app/(public)/page.tsx`); `/ai-match` calls `notFound()` (`app/(public)/ai-match/page.tsx`); the public `/jobs` page offers no resume drop, neither the "Can't find the right role?" section under the list nor the drop text and dropzone in the no-match section, whose heading still shows (`app/(public)/jobs/page.tsx`); and Open Jobs shows no Smart Career Match tab. A visit to `/open-jobs?tab=smart-match` with the flag off calls `takePendingResume()` once and discards the result, so a resume parked in IndexedDB before the flag was turned off does not stay in the browser; a visit without that query value leaves the store alone (`app/(portal)/open-jobs/page.tsx`). With the flag on, `/open-jobs?tab=smart-match` opens Smart Career Match with the parked resume. The resume drop is offered only with the flag on because after login it is read only by Smart Career Match; with the flag off a dropped resume would be parked and never used (OPS-1018). [CAND-01-A1.5A] [CAND-01-A1.5B] [CAND-01-A1.5C] [CAND-01-A1.5D] [CAND-01-A1.5E]
 
 ### A2: Session state
 
@@ -118,6 +119,7 @@ Names only; no values appear here.
 | `NEXT_PUBLIC_FRAPPE_URL` | `app/layout.tsx:38`, `lib/frappe-base.ts:20`, `next.config.ts:5` | backend base URL, icon URL, image host |
 | `FRAPPE_BASE_URL` | `lib/frappe-base.ts:24`, `app/backend/[...path]/route.ts:28` | runtime backend URL on the server |
 | `NODE_ENV` | `next.config.ts:6` | development fallback image host |
+| `NEXT_PUBLIC_ENABLE_SMART_MATCH` | `lib/careers/smart-match-flag.ts`; build argument in `Dockerfile` and `docker-compose.yml`, repository variable in `.github/workflows/release-develop.yml` and `.github/workflows/uat-image.yml` | shows AI Resume / Job Match and the resume drop when exactly `true` (A1.9); inlined at build time, so an image keeps the value it was built with |
 
 The remaining variables (Frappe API key and secret, Supabase, SMTP, Google and LinkedIn client IDs, site URL) are listed with their readers in SPEC-CAND-02 section 6.
 
@@ -184,6 +186,11 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-01-A1.3B](01-overview-routing-and-session.md#cand-01-a1-3b) | A guest sees the tabs with the current one marked, a Login link, and no redirect. | [`renders the careers header and children for a guest and does not redirect`](../../../tests/spec/cand-01-layouts.test.tsx) |
 | [CAND-01-A1.4A](01-overview-routing-and-session.md#cand-01-a1-4a) | A signed-out visitor is pushed to /login with the full campus-apply URL encoded in redirect. | [`sends a signed-out visitor to /login with the whole campus-apply URL, query included, encoded in redirect and renders nothing`](../../../tests/spec/cand-01-campus-guard.test.tsx) |
 | [CAND-01-A1.4B](01-overview-routing-and-session.md#cand-01-a1-4b) | Loading shows the verifying message without a push, and a signed-in visitor gets no push. | [`shows a verifying message and does not redirect while auth is loading, and does not redirect a signed-in visitor`](../../../tests/spec/cand-01-campus-guard.test.tsx) |
+| [CAND-01-A1.5A](01-overview-routing-and-session.md#cand-01-a1-5a) | The careers home grid is one column with the AI card hidden, two with it shown. | [`lays the cards out in one column when only All Open Jobs shows, two when the AI card is on too (OPS-1018)`](../../../tests/app/%28public%29/page.test.tsx) |
+| [CAND-01-A1.5B](01-overview-routing-and-session.md#cand-01-a1-5b) | With the flag off /jobs offers no resume drop, under the list or on the empty state. | [`offers no resume drop while the smart-match flag is off, under the list or on the empty state`](../../../tests/app/%28public%29/jobs/page.test.tsx) |
+| [CAND-01-A1.5C](01-overview-routing-and-session.md#cand-01-a1-5c) | With the flag on /jobs offers the resume drop under the list and on the empty state. | [`offers the resume drop under the list and on the empty state when the flag is on`](../../../tests/app/%28public%29/jobs/page.test.tsx) |
+| [CAND-01-A1.5D](01-overview-routing-and-session.md#cand-01-a1-5d) | With the flag off, ?tab=smart-match discards the parked resume and shows no Smart Career Match tab. | [`drops a resume parked for ?tab=smart-match while the flag is off, and shows no Smart Career Match tab`](../../../tests/app/%28portal%29/open-jobs/page.test.tsx) |
+| [CAND-01-A1.5E](01-overview-routing-and-session.md#cand-01-a1-5e) | With the flag off the careers header has no AI tab. | [`omits the AI Resume / Job Match tab while the smart-match flag is off`](../../../tests/spec/cand-01-layouts.test.tsx) |
 
 <a id="cand-01-a1-1a"></a>
 #### CAND-01-A1.1A: Portal layout: spinner, nothing, then page
@@ -260,6 +267,61 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: characterization: `tests/spec/cand-01-campus-guard.test.tsx::shows a verifying message and does not redirect while auth is loading, and does not redirect a signed-in visitor`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: Services and hooks are mocked with `vi.mock`; no real HTTP, Frappe backend or browser. The wizard steps after login are not rendered (the job-opening hook returns loading).
+- Evidence: UNVERIFIED
+
+<a id="cand-01-a1-5a"></a>
+#### CAND-01-A1.5A: Careers home layout follows the flag
+
+- Precondition: `usePublicOpenings` returns no openings and the promo shows its fallback; the flag is unset, then `true`.
+- Action: Render the careers home in each state.
+- Expected result: Flag off: the section holding the All Open Jobs card has one link and no `md:grid-cols-2` class; flag on: two links and the class `app/(public)/page.tsx`
+- Test: mapped: `tests/app/(public)/page.test.tsx::lays the cards out in one column when only All Open Jobs shows, two when the AI card is on too (OPS-1018)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Services and hooks are mocked with `vi.mock`; no real HTTP, Frappe backend or browser. The flag is set with `vi.stubEnv`, not at build time. The class is checked, not the rendered width.
+- Evidence: UNVERIFIED
+
+<a id="cand-01-a1-5b"></a>
+#### CAND-01-A1.5B: No resume drop on /jobs with the flag off
+
+- Precondition: The flag is unset; `usePublicOpenings` returns two openings, then none. `ResumeDropzone` is stubbed with a marker.
+- Action: Render `/jobs` in each state.
+- Expected result: With openings the list shows and there is no Resume drop region, no "Can't find the right role?" text and no dropzone; with none the heading "No open jobs right now" shows with no drop text and no dropzone `app/(public)/jobs/page.tsx`
+- Test: mapped: `tests/app/(public)/jobs/page.test.tsx::offers no resume drop while the smart-match flag is off, under the list or on the empty state`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Services and hooks are mocked with `vi.mock`; no real HTTP, Frappe backend or browser. The flag is set with `vi.stubEnv`, not at build time. `ResumeDropzone` itself is not rendered; its own behaviour is outside this case.
+- Evidence: UNVERIFIED
+
+<a id="cand-01-a1-5c"></a>
+#### CAND-01-A1.5C: Resume drop on /jobs with the flag on
+
+- Precondition: The flag is `true`; `usePublicOpenings` returns two openings, then none.
+- Action: Render `/jobs` in each state.
+- Expected result: The Resume drop region holds the dropzone; the No matching jobs region holds the drop text and the dropzone `app/(public)/jobs/page.tsx`
+- Test: mapped: `tests/app/(public)/jobs/page.test.tsx::offers the resume drop under the list and on the empty state when the flag is on`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Services and hooks are mocked with `vi.mock`; no real HTTP, Frappe backend or browser. The flag is set with `vi.stubEnv`, not at build time. `ResumeDropzone` is stubbed.
+- Evidence: UNVERIFIED
+
+<a id="cand-01-a1-5d"></a>
+#### CAND-01-A1.5D: Parked resume discarded with the flag off
+
+- Precondition: The flag is unset; the URL is `/open-jobs?tab=smart-match`; `takePendingResume` is mocked and resolves a file.
+- Action: Render Open Jobs.
+- Expected result: `takePendingResume` is called once; there is no Smart Career Match button or panel and View All shows `app/(portal)/open-jobs/page.tsx`
+- Test: mapped: `tests/app/(portal)/open-jobs/page.test.tsx::drops a resume parked for ?tab=smart-match while the flag is off, and shows no Smart Career Match tab`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Services and hooks are mocked with `vi.mock`; no real HTTP, Frappe backend or browser. The flag is set with `vi.stubEnv`, not at build time. IndexedDB is not used; `takePendingResume` is mocked, so the deletion itself is covered by its own module, not here. Sibling tests in the same block pin that a plain visit does not call it and that the flag on opens Smart Career Match with the file.
+- Evidence: UNVERIFIED
+
+<a id="cand-01-a1-5e"></a>
+#### CAND-01-A1.5E: Careers header without the AI tab
+
+- Precondition: `useAuth` returns no user; the pathname is `/jobs`; the flag is unset.
+- Action: Render `CareersShell` with a child paragraph.
+- Expected result: No AI Resume / Job Match link is rendered `components/careers/careers-shell.tsx`
+- Test: mapped: `tests/spec/cand-01-layouts.test.tsx::omits the AI Resume / Job Match tab while the smart-match flag is off`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Services and hooks are mocked with `vi.mock`; no real HTTP, Frappe backend or browser. The flag is set with `vi.stubEnv`, not at build time. Mapped test from OPS-1018 (#119): only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-01-a2"></a>
