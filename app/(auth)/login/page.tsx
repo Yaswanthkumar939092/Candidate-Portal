@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { safeRedirect } from "@/lib/careers/login-redirect";
 import { surveyService } from "@/lib/services/survey";
+import { frappeErrorType } from "@/lib/frappe-error";
 
 export default function LoginPage() {
   return (
@@ -24,6 +25,40 @@ export default function LoginPage() {
       <LoginFormContent />
     </Suspense>
   );
+}
+
+/**
+ * Email-OTP-only login, when the Login code request failed and email signup is on:
+ * send a Signup code instead, so verify_otp activates the account and signs in (OPS-1035).
+ *
+ * - No account (DoesNotExistError): request_email_signup_otp creates one.
+ * - Account still "Pending Verification" (a signup code was never entered):
+ *   request_email_signup_otp sends a new Signup code for it. Without this the
+ *   page fell through to /verify-email, which asks for a password that
+ *   OTP-only portals never use.
+ *
+ * Branches on Frappe's exc_type, not on message text, so translated sites
+ * behave the same. A PermissionError from request_otp can also mean a disabled
+ * or locked account; request_email_signup_otp then refuses with a
+ * PermissionError of its own and the original error is shown, so those
+ * candidates still see why they cannot sign in.
+ */
+async function requestSignupOtpInstead(
+  email: string,
+  loginError: unknown,
+): Promise<{ otp_log?: string; purpose?: string }> {
+  const loginErrorType = frappeErrorType(loginError);
+  if (loginErrorType !== "DoesNotExistError" && loginErrorType !== "PermissionError") {
+    throw loginError;
+  }
+  try {
+    return await auth.requestEmailSignupOtp({ email });
+  } catch (signupError) {
+    if (loginErrorType === "PermissionError" && frappeErrorType(signupError) === "PermissionError") {
+      throw loginError;
+    }
+    throw signupError;
+  }
 }
 
 function LoginFormContent() {
@@ -111,14 +146,8 @@ function LoginFormContent() {
             identifierType: "Email",
           });
         } catch (otpError) {
-          // New candidate: no account yet. With email signup on, create it and
-          // send a Signup OTP; verify_otp then activates it and signs them in.
-          // Without this, a first-time visitor only saw "No candidate account
-          // found" and had no way to sign up (OPS-1035).
-          const noAccount =
-            otpError instanceof Error && otpError.message.includes("No candidate account found");
-          if (!noAccount || settings?.enable_email_signup !== 1) throw otpError;
-          response = await auth.requestEmailSignupOtp({ email: formData.email });
+          if (settings?.enable_email_signup !== 1) throw otpError;
+          response = await requestSignupOtpInstead(formData.email, otpError);
         }
         setPendingOtpEmail(formData.email);
         if (response) {

@@ -25,3 +25,31 @@ export function frappeErrorMessage(body: unknown, fallback: string): string {
   }
   return fallback;
 }
+
+
+/**
+ * An error from a Frappe method call that keeps the exception class name
+ * (`exc_type`, e.g. "DoesNotExistError") and the HTTP status next to the message.
+ * Frappe puts `exc_type` on every /api/method error reply, whatever the site
+ * language, so callers can branch on it instead of on translated message text.
+ */
+export class FrappeRequestError extends Error {
+  readonly excType?: string;
+  readonly status?: number;
+
+  constructor(message: string, excType?: string, status?: number) {
+    super(message);
+    this.name = "FrappeRequestError";
+    this.excType = excType;
+    this.status = status;
+  }
+}
+
+/** The Frappe exception class name carried by an error, if any. */
+export function frappeErrorType(error: unknown): string | undefined {
+  if (error && typeof error === "object" && "excType" in error) {
+    const excType = (error as { excType?: unknown }).excType;
+    return typeof excType === "string" ? excType : undefined;
+  }
+  return undefined;
+}

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import LoginPage from "@/app/(auth)/login/page";
+import { FrappeRequestError } from "@/lib/frappe-error";
 
 // ─── Mocks ──────────────────────────────────────────────────────────
 const mockPush = vi.fn();
@@ -276,28 +277,43 @@ describe("LoginPage – UI Rendering", () => {
     expect(mockSetPassword).not.toHaveBeenCalled();
   });
 
+  // ── OTP-only login falls back to a Signup code (OPS-1035) ──────────
+  const otpOnlySignupSettings = {
+    ...defaultAuthSettings,
+    allow_password_login: 0,
+    allow_email_otp_login: 1,
+    enable_email_otp: 1,
+    enable_email_signup: 1,
+  };
+  const noAccountError = () =>
+    new FrappeRequestError("No candidate account found for this identifier.", "DoesNotExistError", 404);
+  const pendingError = () =>
+    new FrappeRequestError("Please verify your email OTP before signing in.", "PermissionError", 403);
+
+  async function sendCodeFor(email: string) {
+    await render(<LoginPage />);
+    await user.type(await screen.findByPlaceholderText("you@example.com"), email);
+    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+  }
+
+  async function enterCode(otp = "123456") {
+    await screen.findByText("Check your email");
+    const code = document.querySelector("input[inputmode='numeric'], input[autocomplete='one-time-code'], input#otp") as HTMLInputElement | null;
+    await user.type(code!, otp);
+    await user.click(screen.getByRole("button", { name: /Verify and continue/i }));
+  }
+
+  // Spec: CAND-03-A4.5A (docs/spec/clauses/03-authentication.md#cand-03-a4-5a)
   it("creates the account and sends a signup code for a new email when email signup is on (OPS-1035)", async () => {
-    mockGetAuthSettings.mockResolvedValue({
-      ...defaultAuthSettings,
-      allow_password_login: 0,
-      allow_email_otp_login: 1,
-      enable_email_otp: 1,
-      enable_email_signup: 1,
-    });
-    mockRequestOtp.mockRejectedValue(new Error("No candidate account found for this identifier."));
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    mockRequestOtp.mockRejectedValue(noAccountError());
     mockRequestEmailSignupOtp.mockResolvedValue({ status: "success", purpose: "Signup", otp_log: "OTP-2" });
     mockVerifyOtp.mockResolvedValue({ user: { email: "new@b.com" }, session: null });
 
-    await render(<LoginPage />);
-
-    await user.type(await screen.findByPlaceholderText("you@example.com"), "new@b.com");
-    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+    await sendCodeFor("new@b.com");
 
     await waitFor(() => expect(mockRequestEmailSignupOtp).toHaveBeenCalledWith({ email: "new@b.com" }));
-    await screen.findByText("Check your email");
-    const code = document.querySelector("input[inputmode='numeric'], input[autocomplete='one-time-code'], input#otp") as HTMLInputElement | null;
-    await user.type(code!, "123456");
-    await user.click(screen.getByRole("button", { name: /Verify and continue/i }));
+    await enterCode();
 
     await waitFor(() =>
       expect(mockVerifyOtp).toHaveBeenCalledWith(
@@ -305,6 +321,114 @@ describe("LoginPage – UI Rendering", () => {
       ),
     );
     expect(mockSetPassword).not.toHaveBeenCalled();
+  });
+
+  // Spec: CAND-03-A4.5C (docs/spec/clauses/03-authentication.md#cand-03-a4-5c)
+  it("decides on the Frappe exception type, not the message text, so translated sites also sign up (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    mockRequestOtp.mockRejectedValue(
+      new FrappeRequestError("Kein Kandidatenkonto für diese Kennung gefunden.", "DoesNotExistError", 404),
+    );
+    mockRequestEmailSignupOtp.mockResolvedValue({ status: "success", purpose: "Signup", otp_log: "OTP-DE" });
+
+    await sendCodeFor("neu@b.com");
+
+    await waitFor(() => expect(mockRequestEmailSignupOtp).toHaveBeenCalledWith({ email: "neu@b.com" }));
+    expect(await screen.findByText("Check your email")).toBeTruthy();
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  // Spec: CAND-03-A4.5B (docs/spec/clauses/03-authentication.md#cand-03-a4-5b)
+  it("re-sends a signup code to a pending account whose first code was never entered, without the set-password detour (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    mockRequestOtp.mockRejectedValue(pendingError());
+    mockRequestEmailSignupOtp.mockResolvedValue({ status: "success", purpose: "Signup", otp_log: "OTP-3" });
+    mockVerifyOtp.mockResolvedValue({ user: { email: "pending@b.com" }, session: null });
+
+    await sendCodeFor("pending@b.com");
+
+    await waitFor(() => expect(mockRequestEmailSignupOtp).toHaveBeenCalledWith({ email: "pending@b.com" }));
+    await enterCode();
+
+    await waitFor(() =>
+      expect(mockVerifyOtp).toHaveBeenCalledWith(
+        expect.objectContaining({ identifier: "pending@b.com", purpose: "Signup", otp_log: "OTP-3" }),
+      ),
+    );
+    expect(mockPush).not.toHaveBeenCalledWith(expect.stringContaining("/verify-email"));
+    expect(mockSetPassword).not.toHaveBeenCalled();
+  });
+
+  // Spec: CAND-03-A4.5D (docs/spec/clauses/03-authentication.md#cand-03-a4-5d)
+  it("keeps the original reason for a disabled or locked account instead of the signup refusal (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    const cases = [
+      { login: "Candidate account is disabled.", signup: "Candidate account is disabled." },
+      { login: "Candidate account is locked.", signup: "Password reset is disabled." },
+    ];
+    for (const { login, signup } of cases) {
+      vi.clearAllMocks();
+      mockRequestOtp.mockRejectedValue(new FrappeRequestError(login, "PermissionError", 403));
+      mockRequestEmailSignupOtp.mockRejectedValue(new FrappeRequestError(signup, "PermissionError", 403));
+
+      const view = render(<LoginPage />);
+      await user.type(await screen.findByPlaceholderText("you@example.com"), "blocked@b.com");
+      await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+
+      await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(login));
+      expect(mockToastError).not.toHaveBeenCalledWith("Password reset is disabled.");
+      expect(screen.queryByText("Check your email")).toBeNull();
+      expect(mockVerifyOtp).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  // Spec: CAND-03-A4.5E (docs/spec/clauses/03-authentication.md#cand-03-a4-5e)
+  it("shows the signup error when the fallback itself fails for another reason, such as the OTP rate limit (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    mockRequestOtp.mockRejectedValue(pendingError());
+    mockRequestEmailSignupOtp.mockRejectedValue(
+      new FrappeRequestError("Please wait before requesting another OTP.", "ValidationError", 417),
+    );
+
+    await sendCodeFor("pending@b.com");
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Please wait before requesting another OTP."));
+    expect(mockPush).not.toHaveBeenCalledWith(expect.stringContaining("/verify-email"));
+    expect(screen.queryByText("Check your email")).toBeNull();
+  });
+
+  // Spec: CAND-03-A4.5F (docs/spec/clauses/03-authentication.md#cand-03-a4-5f)
+  it("does not fall back when email signup is off: the no-account error is shown (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue({ ...otpOnlySignupSettings, enable_email_signup: 0 });
+    mockRequestOtp.mockRejectedValue(noAccountError());
+
+    await sendCodeFor("nobody@b.com");
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("No candidate account found for this identifier."));
+    expect(mockRequestEmailSignupOtp).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back for errors that carry no Frappe exception type, such as a failed request (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    mockRequestOtp.mockRejectedValue(new Error("Backend unavailable"));
+
+    await sendCodeFor("any@b.com");
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Backend unavailable"));
+    expect(mockRequestEmailSignupOtp).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back for other Frappe errors, such as the Login code rate limit (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue(otpOnlySignupSettings);
+    mockRequestOtp.mockRejectedValue(
+      new FrappeRequestError("Too many OTP requests. Please try again later.", "ValidationError", 417),
+    );
+
+    await sendCodeFor("active@b.com");
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith("Too many OTP requests. Please try again later."));
+    expect(mockRequestEmailSignupOtp).not.toHaveBeenCalled();
   });
 
   it("has a wrapper div with correct background styling class", async () => {
