@@ -50,10 +50,11 @@ vi.mock("@/components/ui/textarea", () => ({
 }))
 
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ children, value, onValueChange }: any) => (
+  Select: ({ children, value, onValueChange, disabled }: any) => (
     <select 
        data-testid="select-mock" 
        value={value} 
+       disabled={disabled}
        onChange={(e) => onValueChange(e.target.value)}
     >
        {children}
@@ -518,5 +519,67 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     fireEvent.change(fileInput, { target: { files: null } })
 
     expect(screen.queryByText("Remove")).toBeNull()
+  })
+})
+
+
+describe("RaiseRequestDialog – request types from HR (Candidate Request Type)", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const optionLabels = () =>
+    Array.from(screen.getByTestId("select-mock").querySelectorAll("option"))
+      .filter((option) => option.value !== "")
+      .map((option) => option.textContent)
+
+  // Spec: CAND-07-A10.6C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a10-6c)
+  it("offers exactly the types it is given, in order, and submits the chosen value", async () => {
+    const { onSubmit } = renderDialog({
+      requestTypes: [
+        { value: "Bank Details", label: "Bank Details" },
+        { value: "Leave Request", label: "Leave Request" },
+      ],
+    })
+
+    expect(optionLabels()).toEqual(["Bank Details", "Leave Request"])
+    expect(screen.queryByText("Salary Related")).toBeNull()
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "Bank Details" } })
+    fireEvent.change(screen.getByPlaceholderText(/describe/i), { target: { value: "Update my bank account" } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({ requestType: "Bank Details", description: "Update my bank account", file: null }),
+    )
+  })
+
+  it("shows proper labels, not the stored codes, for the built-in list", () => {
+    renderDialog()
+    expect(optionLabels()).toEqual([
+      "General",
+      "Document Request",
+      "Leave Request",
+      "Salary Related",
+      "Extension of Joining Date",
+      "Other",
+    ])
+  })
+
+  it("disables the picker and says so while the types load", () => {
+    renderDialog({ requestTypes: [], requestTypesLoading: true })
+    expect(screen.getByTestId("select-mock")).toBeDisabled()
+    expect(screen.getByText("Loading request types…")).toBeTruthy()
+    expect(screen.queryByText(/contact HR/)).toBeNull()
+  })
+
+  // Spec: CAND-07-A10.6D (docs/spec/clauses/07-services-and-hooks.md#cand-07-a10-6d)
+  it("tells the candidate to contact HR when no type is enabled, and still refuses to submit", async () => {
+    const { onSubmit } = renderDialog({ requestTypes: [] })
+    expect(screen.getByTestId("select-mock")).toBeDisabled()
+    expect(screen.getByText("No request types available")).toBeTruthy()
+    expect(screen.getByText("No request types are set up yet. Please contact HR.")).toBeTruthy()
+
+    fireEvent.click(screen.getByText("Submit Request"))
+    expect(await screen.findByText("Request type is required.")).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })

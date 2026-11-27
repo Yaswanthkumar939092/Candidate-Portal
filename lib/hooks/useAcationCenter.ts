@@ -1,6 +1,7 @@
  
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ActionCenterDataService, ActionCenterMyRequestService, CandidateRaiseRequestService } from "../services/action-center";
+import { ActionCenterDataService, ActionCenterMyRequestService, CandidateRaiseRequestService, RaiseRequestTypeService } from "../services/action-center";
+import { FALLBACK_REQUEST_TYPES, type RequestTypeOption } from "../action-center-labels";
 
 
 export function useActionCenter(userEmail: string) {
@@ -31,4 +32,22 @@ export const useCandidateRaiseRequest = () => {
       queryClient.invalidateQueries({ queryKey: ["action-center-my-request"] });
     },
   });
+};
+
+/**
+ * Request types for the Raise a Request dialog, loaded once the dialog opens and
+ * cached for five minutes. If they cannot be loaded (e.g. a backend from before
+ * the Candidate Request Type master), the built-in list is offered instead, so
+ * the dialog never ends up with nothing to choose.
+ */
+export const useRaiseRequestTypes = (enabled: boolean): { types: RequestTypeOption[]; isLoading: boolean } => {
+  const query = useQuery({
+    queryKey: ["raise-request-types"],
+    queryFn: RaiseRequestTypeService.getRequestTypes,
+    enabled,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  if (query.isError) return { types: FALLBACK_REQUEST_TYPES, isLoading: false };
+  return { types: query.data ?? [], isLoading: enabled && query.isPending };
 };

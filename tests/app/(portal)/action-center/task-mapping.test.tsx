@@ -41,6 +41,7 @@ vi.mock("@/lib/hooks/useAcationCenter", () => ({
   }),
   useActionCenterMyRequest: () => ({ data: [], isLoading: false }),
   useCandidateRaiseRequest: () => ({ mutate: vi.fn() }),
+  useRaiseRequestTypes: () => ({ types: [], isLoading: false }),
 }));
 
 /** Renders the Action Center with the given raw API items as assigned tasks. */

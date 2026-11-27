@@ -111,7 +111,8 @@ const ALLOWED_METHODS = new Set([
   // from the query string and returned other candidates' signed offer links.
   "recruitment.api.action_center.get_action_center_items",
   // Raise a Request: session-scoped, replaces the generic /api/resource route (OPS-968).
-  ...["get_my_raise_requests", "create_raise_request"].map(name => `recruitment.api.candidate_raise_request.${name}`),
+  // get_request_types: the enabled Candidate Request Types for the dialog (session only, no input).
+  ...["get_request_types", "get_my_raise_requests", "create_raise_request"].map(name => `recruitment.api.candidate_raise_request.${name}`),
   ...["change_password", "set_password", "update_me"].map(name => `recruitment.api.candidate_auth.${name}`),
   "recruitment.api.candidate_portal.get_candidate_portal_form",
   ...["get_post_login_route", "submit_survey"].map(name => `recruitment.api.candidate_portal_survey.${name}`),

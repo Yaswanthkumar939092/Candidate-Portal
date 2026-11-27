@@ -17,9 +17,9 @@ import {
 import { RaiseRequestDialog } from "@/components/action-center/raise-request-dialog"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/lib/contexts/auth-context"
-import { useActionCenter, useActionCenterMyRequest, useCandidateRaiseRequest } from "@/lib/hooks/useAcationCenter"
+import { useActionCenter, useActionCenterMyRequest, useCandidateRaiseRequest, useRaiseRequestTypes } from "@/lib/hooks/useAcationCenter"
 import { toast } from "sonner"
-import { resolveTaskTitle } from "@/lib/action-center-labels"
+import { requestTypeLabel, resolveTaskTitle } from "@/lib/action-center-labels"
 
 /**
  * Maps the API status string to the Task status union type.
@@ -176,10 +176,8 @@ function mapApiItemsToRequests(items: any[]): Request[] {
     // Use title from item
     const title = item.title || "Request"
 
-    // Category
-    const category = item.request_type
-      ? item.request_type.replace(/_/g, " ")
-      : "General"
+    // The type's label: HR's name for it, or the label of an old stored code.
+    const category = requestTypeLabel(item.request_type, item.request_type_label)
 
     // Date format
     const formattedDate = item.creation
@@ -195,7 +193,7 @@ function mapApiItemsToRequests(items: any[]): Request[] {
       title,
       category,
       status,
-      requestType: item.request_type || "General",
+      requestType: category,
       submittedDate: formattedDate,
       description: item.description || "",
       redirectUrl: item.redirect_url || "",
@@ -215,6 +213,7 @@ function ActionCenterContent() {
   )
   const [filter, setFilter] = useState("pending")
   const [requestDialogOpen, setRequestDialogOpen] = useState(false)
+  const { types: requestTypes, isLoading: requestTypesLoading } = useRaiseRequestTypes(requestDialogOpen)
 
   const { user } = useAuth()
   const userEmail = user?.email || user?.user_metadata?.email || ""
@@ -411,6 +410,8 @@ function ActionCenterContent() {
         open={requestDialogOpen}
         onOpenChange={setRequestDialogOpen}
         onSubmit={handleRequestSubmit}
+        requestTypes={requestTypes}
+        requestTypesLoading={requestTypesLoading}
       />
     </div>
   )

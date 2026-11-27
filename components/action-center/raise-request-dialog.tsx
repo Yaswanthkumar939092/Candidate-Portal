@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { FALLBACK_REQUEST_TYPES, type RequestTypeOption } from "@/lib/action-center-labels"
 
 interface RaiseRequestDialogProps {
   open: boolean
@@ -29,6 +30,10 @@ interface RaiseRequestDialogProps {
     description: string
     file: File | null
   }) => void | Promise<void>
+  /** The types HR offers (Candidate Request Type). Defaults to the built-in list. */
+  requestTypes?: RequestTypeOption[]
+  /** True while the types are still loading. */
+  requestTypesLoading?: boolean
 }
 
 /**
@@ -44,7 +49,10 @@ export function RaiseRequestDialog({
   open,
   onOpenChange,
   onSubmit,
+  requestTypes = FALLBACK_REQUEST_TYPES,
+  requestTypesLoading = false,
 }: RaiseRequestDialogProps) {
+  const noRequestTypes = !requestTypesLoading && requestTypes.length === 0
   const [requestType, setRequestType] = useState("")
   const [description, setDescription] = useState("")
   const [attachment, setAttachment] = useState<File | null>(null)
@@ -134,21 +142,35 @@ export function RaiseRequestDialog({
             <Label htmlFor="req-type" className="text-[14px] font-medium text-[#344054] dark:text-slate-300">
               Request Type <span className="text-[#F04438]">*</span>
             </Label>
-            <Select value={requestType} onValueChange={setRequestType}>
+            <Select
+              value={requestType}
+              onValueChange={setRequestType}
+              disabled={requestTypesLoading || noRequestTypes}
+            >
               <SelectTrigger id="req-type" className="w-full text-slate-600 outline-none rounded-lg h-11 border-slate-200 dark:border-slate-800 focus:ring-4 focus:ring-slate-100 shadow-xs px-3.5">
-                <SelectValue placeholder="Select request type" />
+                <SelectValue
+                  placeholder={
+                    requestTypesLoading
+                      ? "Loading request types…"
+                      : noRequestTypes
+                        ? "No request types available"
+                        : "Select request type"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="general">General</SelectItem>
-                <SelectItem value="document">Document Request</SelectItem>
-                <SelectItem value="leave">Leave Request</SelectItem>
-                <SelectItem value="salary">Salary Related</SelectItem>
-                <SelectItem value="joining_date">
-                  Extension of Joining Date
-                </SelectItem>
-                <SelectItem value="other">Other</SelectItem>
+                {requestTypes.map((type) => (
+                  <SelectItem key={type.value} value={type.value}>
+                    {type.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
+            {noRequestTypes && (
+              <p className="text-[13px] text-[#475467] dark:text-slate-400">
+                No request types are set up yet. Please contact HR.
+              </p>
+            )}
           </div>
 
           {/* Description */}

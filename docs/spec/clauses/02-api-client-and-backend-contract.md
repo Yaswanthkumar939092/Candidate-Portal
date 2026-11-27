@@ -34,6 +34,7 @@ Backend methods the front end calls (grouped by hand from a script that listed e
 | `recruitment.api.onboarding_dashboard.get_dashboard` | GET | `lib/services/dashboard.ts:8,15` |
 | `recruitment.api.employee_onboarding.update_onboarding_details` | POST | `lib/services/candidate-onboarding.ts:8,35` |
 | `recruitment.api.action_center.get_action_center_items` | GET | `lib/services/action-center.ts` |
+| `recruitment.api.candidate_raise_request.get_request_types` | GET | `lib/services/action-center.ts` (Candidate Request Type master; SPEC-CAND-07 A9.6A) |
 | `recruitment.api.candidate_raise_request.get_my_raise_requests` | GET | `lib/services/action-center.ts` |
 | `recruitment.api.candidate_raise_request.create_raise_request` | POST (multipart) | `lib/services/action-center.ts` |
 | `recruitment.api.channels.careers.{list_openings, get_draft, get_applied_jobs, get_saved_job_openings, get_application_fields}` | GET | `lib/services/jobOpeningService.ts:27,54,116`, `lib/services/applicantStatusService.ts:29`, `lib/services/savedJobsService.ts:6` |

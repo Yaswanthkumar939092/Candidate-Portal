@@ -219,6 +219,7 @@ it.each([
 // caller's Candidate Portal session or a hashed link token in cn-recruitment.
 const READ_METHODS_PORTAL = [
   "recruitment.api.action_center.get_action_center_items",
+  "recruitment.api.candidate_raise_request.get_request_types",
   "recruitment.api.candidate_raise_request.get_my_raise_requests",
   "recruitment.api.candidate_portal.get_candidate_portal_form",
   "recruitment.api.candidate_portal_survey.get_post_login_route",
@@ -286,6 +287,8 @@ it.each([
   "recruitment.api.candidate_raise_request.list_requests",
   "recruitment.api.candidate_raise_request.create_request",
   "recruitment.api.candidate_raise_request._own_email",
+  "recruitment.api.candidate_raise_request.list_request_types",
+  "recruitment.api.candidate_raise_request.enabled_request_types",
 ])("denies the neighbour %s of a portal method", async (method) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied(`http://portal/backend/api/method/${method}`, { method: "POST", headers: { cookie: "candidate_portal_session=placeholder" } });

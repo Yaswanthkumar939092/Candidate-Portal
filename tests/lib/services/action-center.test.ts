@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { 
   ActionCenterDataService, 
   ActionCenterMyRequestService, 
-  CandidateRaiseRequestService 
+  CandidateRaiseRequestService,
+  RaiseRequestTypeService,
 } from "@/lib/services/action-center";
 import { FrappeAPI } from "@/lib/frappe-api";
 
@@ -114,5 +115,40 @@ describe("ActionCenter Services", () => {
         CandidateRaiseRequestService.createCandidateRaiseRequest({ request_type: "general", description: "Hi" })
       ).rejects.toThrow("Only PDF, PNG or JPEG files can be uploaded.");
     });
+  });
+});
+
+
+describe("RaiseRequestTypeService", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // Spec: CAND-07-A9.6B (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-6b)
+  it("reads the enabled request types from the named method and keeps only well-formed ones", async () => {
+    (FrappeAPI.get as any).mockResolvedValue({
+      status: "success",
+      items: [
+        { value: "General", label: "General" },
+        { value: "Bank Details", label: "" },
+        { value: "", label: "Blank" },
+        { label: "No value" },
+        null,
+      ],
+    });
+
+    const types = await RaiseRequestTypeService.getRequestTypes();
+
+    expect(FrappeAPI.get).toHaveBeenCalledWith("recruitment.api.candidate_raise_request.get_request_types");
+    expect(types).toEqual([
+      { value: "General", label: "General" },
+      { value: "Bank Details", label: "Bank Details" },
+    ]);
+  });
+
+  it("throws when the reply carries no item list, and passes a request failure through", async () => {
+    (FrappeAPI.get as any).mockResolvedValue({ status: "success" });
+    await expect(RaiseRequestTypeService.getRequestTypes()).rejects.toThrow("Request types could not be read.");
+
+    (FrappeAPI.get as any).mockRejectedValue(new Error("Not found"));
+    await expect(RaiseRequestTypeService.getRequestTypes()).rejects.toThrow("Not found");
   });
 });
