@@ -9,6 +9,7 @@ import {
   SmartCareerMatch,
   type MatchedJob,
 } from "@/components/jobs/smart-career-match";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 import { JobMatchCard } from "@/components/jobs/job-match-card";
 import { JobDetailDialog } from "@/components/jobs/job-detail-dialog";
 import { cn, formatDateDDMMYYYY } from "@/lib/utils";
@@ -122,6 +123,7 @@ export default function OpenJobsPage() {
     "view-all",
   );
 
+  const smartMatchEnabled = isSmartMatchEnabled();
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
 
@@ -141,10 +143,11 @@ export default function OpenJobsPage() {
   // Arriving from the public careers page after login: open AI Resume / Job Match
   // and analyse the resume the visitor dropped before logging in.
   useEffect(() => {
+    if (!smartMatchEnabled) return;
     if (new URLSearchParams(window.location.search).get("tab") !== "smart-match") return;
     setActiveTab("smart-match");
     void takePendingResume().then(setCarriedResume);
-  }, []);
+  }, [smartMatchEnabled]);
   const toggleSavedJobMutation = useToggleSavedJob();
   const [pendingBookmarkId, setPendingBookmarkId] = useState<string | null>(null);
 
@@ -310,17 +313,19 @@ export default function OpenJobsPage() {
 
       {/* Tabs */}
       <div className="flex items-center gap-6 border-b border-border">
-        <button
-          className={cn(
-            "relative pb-2.5 text-sm font-medium",
-            activeTab === "smart-match"
-              ? "text-foreground"
-              : "text-muted-foreground",
-          )}
-          onClick={() => setActiveTab("smart-match")}
-        >
-          Smart Career Match
-        </button>
+        {smartMatchEnabled && (
+          <button
+            className={cn(
+              "relative pb-2.5 text-sm font-medium",
+              activeTab === "smart-match"
+                ? "text-foreground"
+                : "text-muted-foreground",
+            )}
+            onClick={() => setActiveTab("smart-match")}
+          >
+            Smart Career Match
+          </button>
+        )}
 
         <button
           className={cn(
@@ -336,7 +341,7 @@ export default function OpenJobsPage() {
       </div>
 
       {/* SMART MATCH */}
-      {activeTab === "smart-match" && (
+      {smartMatchEnabled && activeTab === "smart-match" && (
         <Card>
           <CardContent>
             <SmartCareerMatch onAnalysisComplete={handleAnalysisComplete} initialFile={carriedResume} />

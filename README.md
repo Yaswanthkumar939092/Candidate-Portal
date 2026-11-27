@@ -60,6 +60,7 @@ Configure the following variables in `.env.local`:
 - `FRAPPE_BASE_URL`
 - `FRAPPE_API_KEY`
 - `FRAPPE_API_SECRET`
+- `NEXT_PUBLIC_ENABLE_SMART_MATCH` — set to `true` to show AI Resume / Job Match (public header tab, careers home card, `/ai-match`) and the Smart Career Match tab on Open Jobs. Unset or any other value hides them. Read at build time.
 - `NEXT_PUBLIC_SITE_URL`
 
 4. Start the development server:

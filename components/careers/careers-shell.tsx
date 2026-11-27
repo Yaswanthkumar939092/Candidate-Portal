@@ -9,9 +9,11 @@ import { loginHref, portalEquivalent } from "@/lib/careers/login-redirect";
 import { BrandLockup } from "@/components/brand-lockup";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 
-const TABS = [
+const ALL_TABS = [
   { href: "/", label: "Home" },
+  { href: "/ai-match", label: "AI Resume / Job Match" },
   { href: "/jobs", label: "All Open Jobs" },
 ] as const;
 
@@ -25,6 +27,7 @@ export function CareersShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user } = useAuth();
   const { data: branding } = usePublicBranding();
+  const TABS = ALL_TABS.filter((tab) => tab.href !== "/ai-match" || isSmartMatchEnabled());
 
   useEffect(() => {
     if (user) router.replace(portalEquivalent(pathname, window.location.search));

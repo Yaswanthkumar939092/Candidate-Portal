@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, Sparkles } from "lucide-react";
 import { HomePromo } from "@/components/home/home-promo";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePublicOpenings } from "@/lib/hooks/usePublicOpenings";
 import { BRAND_NAME } from "@/lib/branding";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 
 // Copy taken from hybrowlabs.com (/careers and /about).
 const WHY_FALLBACK = [
@@ -45,6 +46,24 @@ export default function CareersHomePage() {
       <HomePromo fallback={<WhyFallback />} />
 
       <section className="grid gap-4 md:grid-cols-2">
+        {isSmartMatchEnabled() && (
+        <Link href="/ai-match" className="group">
+          <Card className="h-full rounded-2xl transition-shadow group-hover:shadow-md">
+            <CardContent className="flex items-start gap-4 px-5 py-5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+                <Sparkles className="size-5" aria-hidden="true" />
+              </span>
+              <div className="flex-1">
+                <h3 className="text-sm font-semibold">AI Resume / Job Match</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Drop your resume and we match it to suitable open jobs.
+                </p>
+              </div>
+              <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
+            </CardContent>
+          </Card>
+        </Link>
+        )}
         <Link href="/jobs" className="group">
           <Card className="h-full rounded-2xl transition-shadow group-hover:shadow-md">
             <CardContent className="flex items-start gap-4 px-5 py-5">
