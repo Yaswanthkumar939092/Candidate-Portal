@@ -288,7 +288,9 @@ export function AuthForm({
                       ? "We'll send a 6-digit verification code to your email address to reset your password."
                       : "We'll send a 6-digit verification code to your email address to confirm your account."
                     : type === "login" && otpOnly
-                      ? "Enter your email address and we'll send you a 6-digit verification code to sign in."
+                      ? enableEmailSignup
+                        ? "Enter your email address and we'll send you a 6-digit verification code. New here? We'll create your account."
+                        : "Enter your email address and we'll send you a 6-digit verification code to sign in."
                     : type === "login"
                       ? "Please enter your credentials to access your account"
                       : "Start your journey with us today"}
