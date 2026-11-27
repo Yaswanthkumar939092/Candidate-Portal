@@ -276,6 +276,37 @@ describe("LoginPage – UI Rendering", () => {
     expect(mockSetPassword).not.toHaveBeenCalled();
   });
 
+  it("creates the account and sends a signup code for a new email when email signup is on (OPS-1035)", async () => {
+    mockGetAuthSettings.mockResolvedValue({
+      ...defaultAuthSettings,
+      allow_password_login: 0,
+      allow_email_otp_login: 1,
+      enable_email_otp: 1,
+      enable_email_signup: 1,
+    });
+    mockRequestOtp.mockRejectedValue(new Error("No candidate account found for this identifier."));
+    mockRequestEmailSignupOtp.mockResolvedValue({ status: "success", purpose: "Signup", otp_log: "OTP-2" });
+    mockVerifyOtp.mockResolvedValue({ user: { email: "new@b.com" }, session: null });
+
+    await render(<LoginPage />);
+
+    await user.type(await screen.findByPlaceholderText("you@example.com"), "new@b.com");
+    await user.click(screen.getByRole("button", { name: /Send verification code/i }));
+
+    await waitFor(() => expect(mockRequestEmailSignupOtp).toHaveBeenCalledWith({ email: "new@b.com" }));
+    await screen.findByText("Check your email");
+    const code = document.querySelector("input[inputmode='numeric'], input[autocomplete='one-time-code'], input#otp") as HTMLInputElement | null;
+    await user.type(code!, "123456");
+    await user.click(screen.getByRole("button", { name: /Verify and continue/i }));
+
+    await waitFor(() =>
+      expect(mockVerifyOtp).toHaveBeenCalledWith(
+        expect.objectContaining({ identifier: "new@b.com", otp: "123456", purpose: "Signup", otp_log: "OTP-2" }),
+      ),
+    );
+    expect(mockSetPassword).not.toHaveBeenCalled();
+  });
+
   it("has a wrapper div with correct background styling class", async () => {
     const { container } = await renderLoginPage();
     const wrapper = container.firstElementChild;

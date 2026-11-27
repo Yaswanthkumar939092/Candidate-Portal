@@ -103,11 +103,23 @@ function LoginFormContent() {
 
     try {
       if (otpOnly) {
-        const response = await auth.requestOtp({
-          identifier: formData.email,
-          purpose: "Login",
-          identifierType: "Email",
-        });
+        let response: { otp_log?: string; purpose?: string } | undefined;
+        try {
+          response = await auth.requestOtp({
+            identifier: formData.email,
+            purpose: "Login",
+            identifierType: "Email",
+          });
+        } catch (otpError) {
+          // New candidate: no account yet. With email signup on, create it and
+          // send a Signup OTP; verify_otp then activates it and signs them in.
+          // Without this, a first-time visitor only saw "No candidate account
+          // found" and had no way to sign up (OPS-1035).
+          const noAccount =
+            otpError instanceof Error && otpError.message.includes("No candidate account found");
+          if (!noAccount || settings?.enable_email_signup !== 1) throw otpError;
+          response = await auth.requestEmailSignupOtp({ email: formData.email });
+        }
         setPendingOtpEmail(formData.email);
         if (response) {
           if (response.otp_log) setReceivedOtpLog(response.otp_log);
