@@ -12,7 +12,6 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/", label: "Home" },
-  { href: "/ai-match", label: "AI Resume / Job Match" },
   { href: "/jobs", label: "All Open Jobs" },
 ] as const;
 

@@ -131,10 +131,11 @@ describe("careers shell for a signed-in visitor", () => {
   // Characterization: pins current behaviour, not endorsed.
   it("renders the careers header and children for a guest and does not redirect", () => {
     mockUseAuth.mockReturnValue({ user: null, isLoading: false })
-    mockPathname.mockReturnValue("/ai-match")
+    mockPathname.mockReturnValue("/jobs")
     render(<CareersShell><p>careers body</p></CareersShell>)
     expect(screen.getByText("careers body")).toBeTruthy()
-    const current = screen.getAllByRole("link", { name: "AI Resume / Job Match" })
+    expect(screen.queryByRole("link", { name: "AI Resume / Job Match" })).toBeNull()
+    const current = screen.getAllByRole("link", { name: "All Open Jobs" })
     expect(current).toHaveLength(2)
     for (const link of current) expect(link.getAttribute("aria-current")).toBe("page")
     for (const link of screen.getAllByRole("link", { name: "Home" })) expect(link.getAttribute("aria-current")).toBeNull()
