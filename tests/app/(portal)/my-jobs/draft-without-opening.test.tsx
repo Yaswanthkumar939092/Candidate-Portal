@@ -70,11 +70,17 @@ describe("a draft with no job opening (OPS-1098)", () => {
     expect(push).toHaveBeenCalledWith("/open-jobs/EVERGREEN-ERPNEXT-CONSULTANT/apply-job")
   })
 
-  it("discards a draft with no opening with an empty opening id", async () => {
+  it("does not offer Discard for a draft with no opening (it is HR's intake record)", async () => {
     setDrafts([{ name: "HR-APP-1", job_opening: null, progress: { percentage: 8 } }])
     await openDrafts()
+    expect(screen.queryByRole("button", { name: /Discard Draft/ })).toBeNull()
+  })
+
+  it("still discards a draft that has an opening", async () => {
+    setDrafts([{ name: "HR-APP-2", job_opening: "QA-INTERN", job_title: "QA Intern", progress: { percentage: 30 } }])
+    await openDrafts()
     fireEvent.click(screen.getByRole("button", { name: /Discard Draft/ }))
-    expect(deleteMutate.mock.calls[0][0]).toEqual({ email: "candidate@example.invalid", jobId: "" })
+    expect(deleteMutate.mock.calls[0][0]).toEqual({ email: "candidate@example.invalid", jobId: "QA-INTERN" })
   })
 
   it("keeps Resume Application for a draft that has an opening", async () => {

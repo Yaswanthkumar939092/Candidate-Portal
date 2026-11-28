@@ -332,17 +332,22 @@ export default function MyJobsPage() {
 
                     {/* Actions */}
                     <div className="flex items-center justify-between pt-1">
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => handleDeleteDraft(draft.job_opening || "")}
-                        disabled={isDeletingDraft}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:ring-destructive"
-                        title="Discard Draft"
-                        aria-label="Discard Draft"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {/* A draft with no opening is HR's intake record (made from an email): it is not discarded here. */}
+                      {draft.job_opening ? (
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          onClick={() => handleDeleteDraft(draft.job_opening)}
+                          disabled={isDeletingDraft}
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:ring-destructive"
+                          title="Discard Draft"
+                          aria-label="Discard Draft"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : (
+                        <span aria-hidden="true" />
+                      )}
                       {draft.job_opening ? (
                         <Button size="sm" className="gap-1" asChild>
                           <Link href={applyJobPath(draft.job_opening)}>
