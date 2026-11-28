@@ -349,8 +349,8 @@ export function JobApplicationStep({
     isCampus ? undefined : (file: File) => uploadApplicationFile(file, fieldname, jobID);
 
   // What the careers upload method accepts (cn-recruitment, OPS-1018); the file picker offers only these.
-  const careersAccept = isCampus ? undefined : ".pdf,.doc,.docx,.png,.jpg,.jpeg";
-  const careersHelp = isCampus ? undefined : "PDF, DOC, DOCX, PNG or JPG (max. 5MB)";
+  const careersAccept = isCampus ? undefined : ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg";
+  const careersHelp = isCampus ? undefined : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)";
 
   const fieldOverrides = {
     Attach: {
