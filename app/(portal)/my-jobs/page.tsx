@@ -30,6 +30,8 @@ import { toast } from "sonner";
 import { SAVED_AND_DRAFTS_ENABLED } from "@/lib/careers/milestone";
 import { applyJobPath } from "@/lib/careers/job-route";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChooseJobDialog } from "@/components/jobs/choose-job-dialog";
 
 // Mock data for draft applications removed in favor of real API
 
@@ -44,6 +46,9 @@ export default function MyJobsPage() {
   } = useGetAllDrafts(SAVED_AND_DRAFTS_ENABLED ? userEmail : "");
   const { mutate: deleteDraft, isPending: isDeletingDraft } =
     useDeleteDraftJobApplicant();
+  const router = useRouter();
+  // A draft made from an email has no Job Opening: the candidate chooses one before resuming it.
+  const [choosingJob, setChoosingJob] = useState(false);
 
   const apiData = response?.data;
   const drafts = draftsResponse?.data || [];
@@ -271,7 +276,7 @@ export default function MyJobsPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1">
                           <h3 className="text-base font-semibold text-foreground">
-                            {draft.job_title || draft.job_opening}
+                            {draft.job_title || draft.job_opening || "Application started from your email"}
                           </h3>
                           <div className="flex flex-wrap items-center gap-2">
                             {draft.company && (
@@ -327,23 +332,35 @@ export default function MyJobsPage() {
 
                     {/* Actions */}
                     <div className="flex items-center justify-between pt-1">
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => handleDeleteDraft(draft.job_opening)}
-                        disabled={isDeletingDraft}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:ring-destructive"
-                        title="Discard Draft"
-                        aria-label="Discard Draft"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" className="gap-1" asChild>
-                        <Link href={applyJobPath(draft.job_opening)}>
-                          Resume Application
+                      {/* A draft with no opening is HR's intake record (made from an email): it is not discarded here. */}
+                      {draft.job_opening ? (
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          onClick={() => handleDeleteDraft(draft.job_opening)}
+                          disabled={isDeletingDraft}
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:ring-destructive"
+                          title="Discard Draft"
+                          aria-label="Discard Draft"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : (
+                        <span aria-hidden="true" />
+                      )}
+                      {draft.job_opening ? (
+                        <Button size="sm" className="gap-1" asChild>
+                          <Link href={applyJobPath(draft.job_opening)}>
+                            Resume Application
+                            <ChevronRight className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                      ) : (
+                        <Button size="sm" className="gap-1" onClick={() => setChoosingJob(true)}>
+                          Choose a job
                           <ChevronRight className="h-4 w-4" />
-                        </Link>
-                      </Button>
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -434,6 +451,17 @@ export default function MyJobsPage() {
             : null
         }
       />
+    {choosingJob && (
+        <ChooseJobDialog
+          open
+          onOpenChange={setChoosingJob}
+          email={userEmail}
+          onChoose={(jobOpening) => {
+            setChoosingJob(false);
+            router.push(applyJobPath(jobOpening));
+          }}
+        />
+      )}
     </div>
   );
 }
