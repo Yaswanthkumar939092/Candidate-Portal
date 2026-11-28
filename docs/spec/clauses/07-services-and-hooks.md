@@ -135,10 +135,10 @@ These modules have no importer in `app/`, `lib/` or `components/` outside the le
 
 ### A12: Careers application file upload
 
-Added after `Described at` (OPS-1018, read at `main` `77b7f36`); cited by path without line numbers.
+Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those of `main` `77b7f36`.
 
-- A12.1: `uploadApplicationFile(file, fieldname)` posts one multipart `FormData` with `fieldname` and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.careers.upload_application_file`, with `credentials: "include"` and `Accept: application/json`, and returns the reply's `message.data` (`{ file_url, file_name }`) (`lib/services/careers-upload.ts`). It does not call Frappe's generic `upload_file`, which the proxy does not forward (SPEC-CAND-02 A3.9). [CAND-07-A12.1A]
-- A12.2: When the reply is not OK, has no `message`, has `message.success === false` or has no `message.data.file_url`, it throws an `Error` carrying the server's `message.message` when that is non-blank, otherwise `frappeErrorMessage(body, "Upload failed. Please try again.")`; a body that is not JSON is swallowed and gives the fallback text (`lib/services/careers-upload.ts`). [CAND-07-A12.1B] [CAND-07-A12.1C]
+- A12.1: `uploadApplicationFile(file, fieldname)` posts one multipart `FormData` with `fieldname` and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.careers.upload_application_file`, with `credentials: "include"` and `Accept: application/json`, and returns the reply's `message.data` (`{ file_url, file_name }`) (`lib/services/careers-upload.ts:13-38`). It does not call Frappe's generic `upload_file`, which the proxy does not forward (SPEC-CAND-02 A3.9). [CAND-07-A12.1A]
+- A12.2: When the reply is not OK, has no `message`, has `message.success === false` or has no `message.data.file_url`, it throws an `Error` carrying the server's `message.message` when that is non-blank, otherwise `frappeErrorMessage(body, "Upload failed. Please try again.")`; a body that is not JSON is swallowed and gives the fallback text (`lib/services/careers-upload.ts:30-37`). [CAND-07-A12.1B] [CAND-07-A12.1C]
 - A12.3: The careers application form (`components/jobs/job-applicant/DynamicField.tsx`) passes this function as the `upload` prop of `FileUploadField` for its `Attach` and `Attach Image` fields, except for a campus invite, which keeps the shared uploader. No case covers the component wiring (section 10).
 
 ## 4. Data and permissions
@@ -1690,7 +1690,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `fetch` answers 200 with `{ message: { success: true, data: { file_url, file_name } } }`.
 - Action: Call `uploadApplicationFile` with a file and the field name `resume_attachment`.
-- Expected result: One POST goes to `.../api/method/recruitment.api.channels.careers.upload_application_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `fieldname` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts`
+- Expected result: One POST goes to `.../api/method/recruitment.api.channels.careers.upload_application_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `fieldname` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts:13-38`
 - Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the file and its field to the careers upload method with the session cookie`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser, and the backend method is not on Operate yet. Behaviour change: added with OPS-1018 (portal PR #125).
@@ -1701,7 +1701,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `fetch` answers 400 with `{ message: { success: false, message: "Unsupported file type. Allowed: .doc, .pdf." } }`.
 - Action: Call `uploadApplicationFile`.
-- Expected result: It rejects with an error whose text contains `Unsupported file type` `lib/services/careers-upload.ts`
+- Expected result: It rejects with an error whose text contains `Unsupported file type` `lib/services/careers-upload.ts:30-37`
 - Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::shows the server's reason when the file is refused`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch` is mocked. The `_server_messages` path of `frappeErrorMessage` is not exercised here. Behaviour change: added with OPS-1018.
@@ -1712,7 +1712,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `fetch` answers 404 and its body is not JSON.
 - Action: Call `uploadApplicationFile`.
-- Expected result: It rejects with an error `lib/services/careers-upload.ts`
+- Expected result: It rejects with an error `lib/services/careers-upload.ts:30-37`
 - Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::falls back to a generic message when the response is not JSON`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch` is mocked. The test asserts that it rejects, not the fallback text. Behaviour change: added with OPS-1018.
