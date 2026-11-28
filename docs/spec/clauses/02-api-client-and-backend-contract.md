@@ -105,7 +105,7 @@ Callers of these methods are specced in PWHR-1366 (onboarding, dashboard, jobs, 
 - A3.6: When the upstream `fetch` throws it answers 502 `{ error: "Backend request failed" }`; an upstream redirect is returned as it is, not followed (`app/backend/[...path]/route.ts:108-122`). [CAND-02-A3.2B]
 - A3.7: It answers 503 `{ error: "Backend unavailable" }` and makes no upstream call when `FRAPPE_BASE_URL` is empty, is not `http` or `https`, carries a user name, password, query or hash, or has a path other than `/`; `NEXT_PUBLIC_FRAPPE_URL` is not consulted (`app/backend/[...path]/route.ts:27-45,83-86`). [CAND-02-A3.3A]
 - A3.8: A catch-all of `["", "evil.test", "file"]` still goes to the configured host, because only the pathname is assigned (`app/backend/[...path]/route.ts:89-90`). [CAND-02-A3.4B]
-- A3.9: Added after `Described at` (OPS-1018, read at `main` `77b7f36`; cited by path, no line numbers). The proxy forwards only the Frappe methods named in `ALLOWED_METHODS` and answers 404 for any other path, whatever cookie the caller sends; methods in `POST_ONLY_METHODS` answer 405 to any verb but POST. `recruitment.api.channels.careers.upload_application_file` is in both sets, so the careers application form can upload an Attach field by POST; Frappe's generic `upload_file` is not in `ALLOWED_METHODS` and answers 404 (`app/backend/[...path]/route.ts`). [CAND-02-A3.5A]
+- A3.9: Added after `Described at` (OPS-1018, read at `main` `77b7f36`; lines are those of `main` `77b7f36`). The proxy forwards only the Frappe methods named in `ALLOWED_METHODS` and answers 404 for any other path, whatever cookie the caller sends; methods in `POST_ONLY_METHODS` answer 405 to any verb but POST. `recruitment.api.channels.careers.upload_application_file` is in both sets, so the careers application form can upload an Attach field by POST; Frappe's generic `upload_file` is not in `ALLOWED_METHODS` and answers 404 (`app/backend/[...path]/route.ts:86-152`). [CAND-02-A3.5A]
 
 ### A4: Health and feature flags in the browser
 
@@ -597,7 +597,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `FRAPPE_BASE_URL` is a synthetic host; `fetch` is stubbed.
 - Action: POST to `api/method/recruitment.api.channels.careers.upload_application_file`; GET the same path; POST to `api/method/upload_file`.
-- Expected result: The POST is forwarded upstream as a POST to the same method; the GET answers 405 with no upstream call; the generic `upload_file` answers 404 with no upstream call `app/backend/[...path]/route.ts`
+- Expected result: The POST is forwarded upstream as a POST to the same method; the GET answers 405 with no upstream call; the generic `upload_file` answers 404 with no upstream call `app/backend/[...path]/route.ts:86-152`
 - Test: characterization: `tests/spec/cand-02-proxy.test.ts::forwards the careers upload method by POST only and answers 404 for the generic upload_file`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch` is stubbed; no real HTTP or Frappe backend, and the backend method is not deployed to Operate yet. Behaviour change: this case was added with OPS-1018 (portal PR #125).

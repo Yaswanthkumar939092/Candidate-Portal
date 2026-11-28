@@ -1587,9 +1587,6 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A11.4A](07-services-and-hooks.md#cand-07-a11-4a) | A send that returns false is counted as failed and the next message is still attempted. | [`sendBulkEmails handles failures`](../../../tests/lib/services/email.test.ts) |
 | [CAND-07-A11.5A](07-services-and-hooks.md#cand-07-a11-5a) | An unrecognised domain makes the detector ask the Frappe Employee lookup. | [`falls back to Frappe when domain is not recognized`](../../../tests/lib/services/employee-detection.test.ts) |
 | [CAND-07-A11.6A](07-services-and-hooks.md#cand-07-a11-6a) | The error message lists exactly which required steps hold no data. | [`error message includes specific missing step names`](../../../tests/lib/services/onboarding.test.ts) |
-| [CAND-07-A12.1A](07-services-and-hooks.md#cand-07-a12-1a) | The careers upload posts the file and its field name to the careers method with the session cookie and returns the file URL and name. | [`posts the file and its field to the careers upload method with the session cookie`](../../../tests/spec/cand-07-careers-upload.test.ts) |
-| [CAND-07-A12.1B](07-services-and-hooks.md#cand-07-a12-1b) | A refused file shows the server's reason. | [`shows the server's reason when the file is refused`](../../../tests/spec/cand-07-careers-upload.test.ts) |
-| [CAND-07-A12.1C](07-services-and-hooks.md#cand-07-a12-1c) | A reply that is not JSON gives the fallback text. | [`falls back to a generic message when the response is not JSON`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 
 <a id="cand-07-a11-1a"></a>
 #### CAND-07-A11.1A: The legacy client authenticates with an API token
@@ -1681,6 +1678,12 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 <a id="cand-07-a12"></a>
 ### CAND-07-A12: Careers application file upload
+
+| Case | What the assertions check | Test |
+|---|---|---|
+| [CAND-07-A12.1A](07-services-and-hooks.md#cand-07-a12-1a) | The careers upload posts the file and its field name to the careers method with the session cookie and returns the file URL and name. | [`posts the file and its field to the careers upload method with the session cookie`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1B](07-services-and-hooks.md#cand-07-a12-1b) | A refused file shows the server's reason. | [`shows the server's reason when the file is refused`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1C](07-services-and-hooks.md#cand-07-a12-1c) | A reply that is not JSON gives the fallback text. | [`falls back to a generic message when the response is not JSON`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 
 <a id="cand-07-a12-1a"></a>
 #### CAND-07-A12.1A: Careers upload request
