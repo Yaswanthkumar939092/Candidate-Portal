@@ -19,7 +19,7 @@ describe("uploadApplicationFile", () => {
     fetchMock.mockReturnValue(
       reply(200, { message: { success: true, data: { file_url: "/private/files/cv.pdf", file_name: "cv.pdf" } } }),
     );
-    const res = await uploadApplicationFile(new File(["x"], "cv.pdf"), "resume_attachment");
+    const res = await uploadApplicationFile(new File(["x"], "cv.pdf"), "resume_attachment", "EVERGREEN-TEST");
     expect(res.file_url).toBe("/private/files/cv.pdf");
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toContain("recruitment.api.channels.careers.upload_application_file");
@@ -28,6 +28,7 @@ describe("uploadApplicationFile", () => {
     expect(init.credentials).toBe("include");
     const body = init.body as FormData;
     expect(body.get("fieldname")).toBe("resume_attachment");
+    expect(body.get("job_opening")).toBe("EVERGREEN-TEST");
     expect((body.get("file") as File).name).toBe("cv.pdf");
   });
 

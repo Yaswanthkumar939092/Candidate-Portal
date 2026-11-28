@@ -13,9 +13,12 @@ const METHOD = "recruitment.api.channels.careers.upload_application_file";
 export async function uploadApplicationFile(
   file: File,
   fieldname: string,
+  jobOpening?: string,
 ): Promise<{ file_url: string; file_name: string }> {
   const form = new FormData();
   form.append("fieldname", fieldname);
+  // The opening lets the server use that opening's own field set, not only the defaults.
+  if (jobOpening) form.append("job_opening", jobOpening);
   form.append("file", file);
   const res = await fetch(`${frappeApiBase()}/api/method/${METHOD}`, {
     method: "POST",
