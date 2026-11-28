@@ -139,6 +139,7 @@ Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those
 
 - A12.1: `uploadApplicationFile(file, fieldname, jobOpening?)` posts one multipart `FormData` with `fieldname`, `job_opening` only when given, and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.careers.upload_application_file`, with `credentials: "include"` and `Accept: application/json`, and returns the reply's `message.data` (`{ file_url, file_name }`) (`lib/services/careers-upload.ts:13-38`). It does not call Frappe's generic `upload_file`, which the proxy does not forward (SPEC-CAND-02 A3.9). [CAND-07-A12.1A]
 - A12.2: When the reply is not OK, has no `message`, has `message.success === false` or has no `message.data.file_url`, it throws an `Error` carrying the server's `message.message` when that is non-blank, otherwise `frappeErrorMessage(body, "Upload failed. Please try again.")`; a body that is not JSON is swallowed and gives the fallback text (`lib/services/careers-upload.ts:30-37`). [CAND-07-A12.1B] [CAND-07-A12.1C]
+- A12.4: `uploadPreOfferFile(file, fieldname, jobApplicant)` is the same request for the pre-offer form of the Action Center: one multipart `FormData` with `job_applicant`, `fieldname` and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file`, with the same success and error handling as A12.1 and A12.2 (`lib/services/careers-upload.ts:13-70`). `PreOfferStep` (`components/pre-offer-form/DynamicField.tsx`) and `PreOfferTableField` (`components/pre-offer-form/ChildTable.tsx`) pass it as the `upload` prop of `FileUploadField` for their `Attach` and `Attach Image` fields and table cells, with the same `accept` list as A12.3. [CAND-07-A12.1D]
 - A12.3: The careers application form (`components/jobs/job-applicant/DynamicField.tsx`) passes this function (with the opening) as the `upload` prop of `FileUploadField` for its `Attach` and `Attach Image` fields, with `accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"` and the help text "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)", except for a campus invite, which keeps the shared uploader and its defaults. No case covers the component wiring (section 10).
 
 ## 4. Data and permissions
@@ -1684,6 +1685,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A12.1A](07-services-and-hooks.md#cand-07-a12-1a) | The careers upload posts the file and its field name to the careers method with the session cookie and returns the file URL and name. | [`posts the file and its field to the careers upload method with the session cookie`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 | [CAND-07-A12.1B](07-services-and-hooks.md#cand-07-a12-1b) | A refused file shows the server's reason. | [`shows the server's reason when the file is refused`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 | [CAND-07-A12.1C](07-services-and-hooks.md#cand-07-a12-1c) | A reply that is not JSON gives the fallback text. | [`falls back to a generic message when the response is not JSON`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1D](07-services-and-hooks.md#cand-07-a12-1d) | The pre-offer upload posts the applicant, field and file to the pre-offer method. | [`posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 
 <a id="cand-07-a12-1a"></a>
 #### CAND-07-A12.1A: Careers upload request
@@ -1716,4 +1718,15 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::falls back to a generic message when the response is not JSON`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch` is mocked. The test asserts that it rejects, not the fallback text. Behaviour change: added with OPS-1018.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-1d"></a>
+#### CAND-07-A12.1D: Pre-offer upload request
+
+- Precondition: `fetch` answers 200 with `{ message: { success: true, data: { file_url, file_name } } }`.
+- Action: Call `uploadPreOfferFile` with a file, the field name `custom_pancard_` and the applicant `HR-APP-TEST-1`.
+- Expected result: One POST goes to `.../api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `job_applicant`, `fieldname` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts:13-70`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser. The wiring of a top-level Attach field in `PreOfferStep` is checked by `tests/components/pre-offer-form-upload.test.tsx` (not a mapped case); the table-cell wiring in `PreOfferTableField` has no test (section 10). Behaviour change: added with OPS-1018 (Action Center follow-up).
 - Evidence: UNVERIFIED

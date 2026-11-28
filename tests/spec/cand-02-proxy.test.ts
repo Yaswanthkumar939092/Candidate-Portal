@@ -135,6 +135,14 @@ describe("/backend proxy careers upload", () => {
     expect(get.status).toBe(405)
     expect(sent).toBeNull()
 
+    const preOffer = "api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file"
+    sent = null
+    const preOfferPost = await call(route.POST, `http://portal.example.invalid/backend/${preOffer}`, preOffer.split("/"), { method: "POST", body: "payload" })
+    expect(preOfferPost.status).toBe(201)
+    expect(sent!.url).toBe(`http://frappe.example.invalid:8000/${preOffer}`)
+    sent = null
+    expect((await call(route.GET, `http://portal.example.invalid/backend/${preOffer}`, preOffer.split("/"))).status).toBe(405)
+    expect(sent).toBeNull()
     const generic = "api/method/upload_file"
     const denied = await call(route.POST, `http://portal.example.invalid/backend/${generic}`, generic.split("/"), { method: "POST", body: "payload" })
     expect(denied.status).toBe(404)
