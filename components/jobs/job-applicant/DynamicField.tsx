@@ -18,6 +18,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { JobApplicationTableField } from "./ChildTable";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { applyJobPath } from "@/lib/careers/job-route";
+import { uploadApplicationFile } from "@/lib/services/careers-upload";
 import {
   validateJobAppField,
 } from "@/lib/validation/job-application-validation";
@@ -342,6 +343,15 @@ export function JobApplicationStep({
 
   // ── Field overrides ───────────────────────────────────────────────────────
 
+  // The careers form uploads through its own session-scoped method; Frappe's generic upload_file is not
+  // reachable from the portal. Campus invites keep the shared uploader.
+  const careersUpload = (fieldname: string) =>
+    isCampus ? undefined : (file: File) => uploadApplicationFile(file, fieldname, jobID);
+
+  // What the careers upload method accepts (cn-recruitment, OPS-1018); the file picker offers only these.
+  const careersAccept = isCampus ? undefined : ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg";
+  const careersHelp = isCampus ? undefined : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)";
+
   const fieldOverrides = {
     Attach: {
       component: ({
@@ -359,10 +369,12 @@ export function JobApplicationStep({
               ? "Upload proof with visible account number and IFSC code (max. 5MB)"
               : field.fieldname === "custom_communication_address_proof"
               ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : undefined
+              : careersHelp
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={careersUpload(field.fieldname)}
+          accept={careersAccept}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
@@ -385,10 +397,12 @@ export function JobApplicationStep({
               ? "Upload proof with visible account number and IFSC code (max. 5MB)"
               : field.fieldname === "custom_communication_address_proof"
               ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : undefined
+              : careersHelp
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={careersUpload(field.fieldname)}
+          accept={careersAccept}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}

@@ -62,6 +62,7 @@ Each row links both ways: spec to test by a relative link, and test to spec by t
 | [CAND-02-A3.3A](clauses/02-api-client-and-backend-contract.md#cand-02-a3-3a) | `SPEC-CAND-02` | characterization | [`answers 503 with a fixed body and makes no upstream call when FRAPPE_BASE_URL is unset, has credentials, a query, a path, or a non-http scheme, and ignores NEXT_PUBLIC_FRAPPE_URL`](../../tests/spec/cand-02-more.test.ts) | UNVERIFIED |
 | [CAND-02-A3.4A](clauses/02-api-client-and-backend-contract.md#cand-02-a3-4a) | `SPEC-CAND-02` | mapped | [`uses runtime upstream and preserves the path and query`](../../tests/delivery/proxy.test.ts) | UNVERIFIED |
 | [CAND-02-A3.4B](clauses/02-api-client-and-backend-contract.md#cand-02-a3-4b) | `SPEC-CAND-02` | mapped | [`cannot replace the configured origin with a double slash path`](../../tests/delivery/proxy.test.ts) | UNVERIFIED |
+| [CAND-02-A3.5A](clauses/02-api-client-and-backend-contract.md#cand-02-a3-5a) | `SPEC-CAND-02` | characterization | [`forwards the careers upload method by POST only and answers 404 for the generic upload_file`](../../tests/spec/cand-02-proxy.test.ts) | UNVERIFIED |
 | [CAND-02-A4.1A](clauses/02-api-client-and-backend-contract.md#cand-02-a4-1a) | `SPEC-CAND-02` | characterization | [`sends Cache-Control no-store and is force-dynamic`](../../tests/spec/cand-02-more.test.ts) | UNVERIFIED |
 | [CAND-02-A4.1B](clauses/02-api-client-and-backend-contract.md#cand-02-a4-1b) | `SPEC-CAND-02` | mapped | [`health is independent of backend availability`](../../tests/delivery/proxy.test.ts) | UNVERIFIED |
 | [CAND-02-A4.2A](clauses/02-api-client-and-backend-contract.md#cand-02-a4-2a) | `SPEC-CAND-02` | characterization | [`throws an Error carrying the status text when /api/candidate-feature-flags answers not ok`](../../tests/spec/cand-02-more.test.ts) | UNVERIFIED |
@@ -625,6 +626,9 @@ Each row links both ways: spec to test by a relative link, and test to spec by t
 | [CAND-07-A11.4A](clauses/07-services-and-hooks.md#cand-07-a11-4a) | `SPEC-CAND-07` | mapped | [`sendBulkEmails handles failures`](../../tests/lib/services/email.test.ts) | UNVERIFIED |
 | [CAND-07-A11.5A](clauses/07-services-and-hooks.md#cand-07-a11-5a) | `SPEC-CAND-07` | mapped | [`falls back to Frappe when domain is not recognized`](../../tests/lib/services/employee-detection.test.ts) | UNVERIFIED |
 | [CAND-07-A11.6A](clauses/07-services-and-hooks.md#cand-07-a11-6a) | `SPEC-CAND-07` | mapped | [`error message includes specific missing step names`](../../tests/lib/services/onboarding.test.ts) | UNVERIFIED |
+| [CAND-07-A12.1A](clauses/07-services-and-hooks.md#cand-07-a12-1a) | `SPEC-CAND-07` | characterization | [`posts the file and its field to the careers upload method with the session cookie`](../../tests/spec/cand-07-careers-upload.test.ts) | UNVERIFIED |
+| [CAND-07-A12.1B](clauses/07-services-and-hooks.md#cand-07-a12-1b) | `SPEC-CAND-07` | characterization | [`shows the server's reason when the file is refused`](../../tests/spec/cand-07-careers-upload.test.ts) | UNVERIFIED |
+| [CAND-07-A12.1C](clauses/07-services-and-hooks.md#cand-07-a12-1c) | `SPEC-CAND-07` | characterization | [`falls back to a generic message when the response is not JSON`](../../tests/spec/cand-07-careers-upload.test.ts) | UNVERIFIED |
 
 ## Uncovered behaviour
 

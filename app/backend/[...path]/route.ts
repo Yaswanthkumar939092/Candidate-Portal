@@ -93,6 +93,9 @@ const ALLOWED_METHODS = new Set([
   // #1688 (OPS-508). Each checks the session candidate's identity.
   ...["get_saved_job_openings", "toggle_saved_job_opening", "get_draft", "delete_draft"].map(name => `recruitment.api.channels.careers.${name}`),
   "recruitment.api.draft_application.get_job_applicant",
+  // Resume and other Attach fields on the careers application form: Candidate Portal session,
+  // POST only, field must be on the careers form (cn-recruitment, OPS-1018). Frappe's generic upload_file stays blocked.
+  "recruitment.api.channels.careers.upload_application_file",
   // Job offer and DPDP consent (reviewed OPS-15). Each needs the signed offer token,
   // desk permission or, for the PDF and culture book, the owning candidate's session;
   // get_rejection_reasons is public master data. #1688 added released-offer filters
@@ -146,6 +149,7 @@ const POST_ONLY_METHODS = new Set([
   "recruitment.dpdp_consent.submit_dpdp_consent",
   ...["change_password", "set_password", "update_me"].map(name => `recruitment.api.candidate_auth.${name}`),
   "recruitment.api.candidate_portal_survey.submit_survey",
+  "recruitment.api.channels.careers.upload_application_file",
   "recruitment.api.candidate_raise_request.create_raise_request",
   "recruitment.api.channels.pre_offer.submit_application",
   ...["respond", "respond_my_proposal"].map(name => `recruitment.api.ctc_proposal_portal.${name}`),

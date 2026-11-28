@@ -24,7 +24,7 @@ What the backend does with any of these calls — who may read a proposal, how a
 
 ## 2. Boundaries
 
-- In: `lib/services/{jobOffer,jobOpeningService,action-center,savedJobsService,pre-offer,profileService,ctc-proposal,direct-applicant-form,home,survey,email,sso,sync,frappe-env,employee-detection,onboarding}.ts` and `lib/hooks/{useJobOffer,useJobOpening,useSavedJobs,useAcationCenter,usePreOfferForm,useCtcProposal,useDirectApplicantForm,useUpdateProfile,useChangePassword,useHomeContent,useSurvey,useDebounce,useNonWorkingDays,useExternalConsentHandoff,usePublicBranding,usePublicOpenings}.ts`.
+- In: `lib/services/{jobOffer,jobOpeningService,action-center,savedJobsService,pre-offer,profileService,ctc-proposal,direct-applicant-form,careers-upload,home,survey,email,sso,sync,frappe-env,employee-detection,onboarding}.ts` (`careers-upload` added after `Described at`, OPS-1018) and `lib/hooks/{useJobOffer,useJobOpening,useSavedJobs,useAcationCenter,usePreOfferForm,useCtcProposal,useDirectApplicantForm,useUpdateProfile,useChangePassword,useHomeContent,useSurvey,useDebounce,useNonWorkingDays,useExternalConsentHandoff,usePublicBranding,usePublicOpenings}.ts`.
 - Out: `lib/frappe-api.ts`, `lib/frappe-base.ts`, `lib/frappe-error.ts`, `lib/services/{feature-flags,candidate-branding,auth-page-content,uploadProofFile}.ts` and `lib/hooks/useCandidateFeatureFlags.ts` are SPEC-CAND-02. `lib/hooks/useCandidateBranding.ts` and `lib/hooks/useAuthPageContent.ts` wrap the two services SPEC-CAND-02 A5.1 and A5.2 describe, so they are out here; what SPEC-CAND-02 does not state is their query keys, stale times and `retry` setting (section 10). `lib/auth.ts` and `lib/hooks/useAuthSettings.ts` are SPEC-CAND-03. `lib/hooks/useDashboard.ts`, `lib/services/dashboard.ts`, `lib/hooks/useApplicantStatus.ts`, `lib/services/applicantStatusService.ts` and `lib/utils/dpdp-consent.ts` are SPEC-CAND-04. `lib/services/candidate-onboarding.ts`, `link-field.ts` and the onboarding hooks are SPEC-CAND-05. Every page and component that calls these hooks is out: this clause stops at the hook's return value.
 - Neighbouring clauses: SPEC-CAND-02 for how `FrappeAPI` builds a request and turns a failure into an `Error`; SPEC-CAND-04 for `lib/utils/dpdp-consent.ts`, whose helpers `useExternalConsentHandoff` calls.
 - Extension points: a new backend call is a new method on an existing service object plus a hook that names a new query key.
@@ -131,6 +131,16 @@ These modules have no importer in `app/`, `lib/` or `components/` outside the le
 - A11.6: `InternalEmployeeDetector.detectInternal` tries the Supabase `company_domains` table first and falls back to a Frappe Employee lookup, which is skipped silently when Frappe is unreachable (`lib/services/employee-detection.ts:18-34,39-48,54-59`). [CAND-07-A11.5A]
 - A11.7: `OnboardingService.submitForReview` throws `No onboarding data found` with no record, and `Missing required steps: <names>` listing every one of the seven required steps that holds no data (`lib/services/onboarding.ts:49-69`). [CAND-07-A11.6A]
 
+
+
+### A12: Careers application file upload
+
+Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those of `main` `77b7f36`.
+
+- A12.1: `uploadApplicationFile(file, fieldname, jobOpening?)` posts one multipart `FormData` with `fieldname`, `job_opening` only when given, and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.careers.upload_application_file`, with `credentials: "include"` and `Accept: application/json`, and returns the reply's `message.data` (`{ file_url, file_name }`) (`lib/services/careers-upload.ts:13-38`). It does not call Frappe's generic `upload_file`, which the proxy does not forward (SPEC-CAND-02 A3.9). [CAND-07-A12.1A]
+- A12.2: When the reply is not OK, has no `message`, has `message.success === false` or has no `message.data.file_url`, it throws an `Error` carrying the server's `message.message` when that is non-blank, otherwise `frappeErrorMessage(body, "Upload failed. Please try again.")`; a body that is not JSON is swallowed and gives the fallback text (`lib/services/careers-upload.ts:30-37`). [CAND-07-A12.1B] [CAND-07-A12.1C]
+- A12.3: The careers application form (`components/jobs/job-applicant/DynamicField.tsx`) passes this function (with the opening) as the `upload` prop of `FileUploadField` for its `Attach` and `Attach Image` fields, with `accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"` and the help text "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)", except for a campus invite, which keeps the shared uploader and its defaults. No case covers the component wiring (section 10).
+
 ## 4. Data and permissions
 
 - These services send the candidate's e-mail or application id, the record name or link token, form answers, uploaded files, a password change and survey answers; they receive the backend's own objects and pass them to the caller unchanged (`lib/services/jobOffer.ts:87-92`, `lib/services/direct-applicant-form.ts:49-79`, `lib/services/profileService.ts:32-42`).
@@ -214,6 +224,7 @@ Counts were taken with `grep -c -E '^\s*(it|test)\('` over each file at `Describ
 - `tests/lib/services/jobOpeningService.test.ts` (7 tests) and `tests/lib/hooks/useJobOpening.test.tsx` (9 tests): every test is mapped except `useJobOpening fetches data correctly`, `useJobOpening fetches data with search term correctly` and `useJobApplicationForm fetches form correctly`, which are parameter twins of mapped cases. Not mapped; same behaviour class.
 - `tests/components/action-center/Useactioncenter.test.tsx` (8 tests) covers A10.5 — the three action-centre hooks, their query keys and their error paths — and is not mapped here because the file sits under `tests/components/` and belongs to the action-centre component pass. Not filed: PWHR-1368 can map it.
 - A9.5 and A9.6, the action-centre services: `tests/lib/services/action-center.test.ts` maps CAND-07-A9.4A and CAND-07-A9.4B; the listing case CAND-07-A9.2A is a characterization test in `tests/spec/cand-07-job-opening.test.tsx`.
+- A12.3, the careers form's use of `uploadApplicationFile` through `FileUploadField`: no component test renders `DynamicField` with an Attach field. Not filed: OPS-1018 pass; the upload itself is covered by A12.1 and A12.2, and a real upload needs the backend method on Operate.
 - A4.1 to A4.8 for `ctc-proposal`: no test file exists for `lib/services/ctc-proposal.ts` or `lib/hooks/useCtcProposal.ts` at `Described at`; `tests/components/ctc-proposal/CtcProposalView.test.tsx` mocks the service. The cases here are all characterization. Not filed: covered by the new cases.
 - A5.5, the `default` fallback of the pre-offer status field and a form with no status field at all: CAND-07-A5.1D pins the `value` path only. Not filed: no test written.
 - A8.1, `useDebounce` with a changing `delay`: the case changes the value only. Not filed: no test written.
@@ -1663,4 +1674,46 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: mapped: `tests/lib/services/onboarding.test.ts::error message includes specific missing step names`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). This is not the live onboarding flow, which is SPEC-CAND-05. Mapped test: only the `Spec:` comment was added.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12"></a>
+### CAND-07-A12: Careers application file upload
+
+| Case | What the assertions check | Test |
+|---|---|---|
+| [CAND-07-A12.1A](07-services-and-hooks.md#cand-07-a12-1a) | The careers upload posts the file and its field name to the careers method with the session cookie and returns the file URL and name. | [`posts the file and its field to the careers upload method with the session cookie`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1B](07-services-and-hooks.md#cand-07-a12-1b) | A refused file shows the server's reason. | [`shows the server's reason when the file is refused`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1C](07-services-and-hooks.md#cand-07-a12-1c) | A reply that is not JSON gives the fallback text. | [`falls back to a generic message when the response is not JSON`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+
+<a id="cand-07-a12-1a"></a>
+#### CAND-07-A12.1A: Careers upload request
+
+- Precondition: `fetch` answers 200 with `{ message: { success: true, data: { file_url, file_name } } }`.
+- Action: Call `uploadApplicationFile` with a file, the field name `resume_attachment` and the opening `EVERGREEN-TEST`.
+- Expected result: One POST goes to `.../api/method/recruitment.api.channels.careers.upload_application_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `fieldname`, `job_opening` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts:13-38`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the file and its field to the careers upload method with the session cookie`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser, and the backend method is not on Operate yet. Behaviour change: added with OPS-1018 (portal PR #125).
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-1b"></a>
+#### CAND-07-A12.1B: Refused upload
+
+- Precondition: `fetch` answers 400 with `{ message: { success: false, message: "Unsupported file type. Allowed: .doc, .pdf." } }`.
+- Action: Call `uploadApplicationFile`.
+- Expected result: It rejects with an error whose text contains `Unsupported file type` `lib/services/careers-upload.ts:30-37`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::shows the server's reason when the file is refused`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked. The `_server_messages` path of `frappeErrorMessage` is not exercised here. Behaviour change: added with OPS-1018.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-1c"></a>
+#### CAND-07-A12.1C: Reply that is not JSON
+
+- Precondition: `fetch` answers 404 and its body is not JSON.
+- Action: Call `uploadApplicationFile`.
+- Expected result: It rejects with an error `lib/services/careers-upload.ts:30-37`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::falls back to a generic message when the response is not JSON`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked. The test asserts that it rejects, not the fallback text. Behaviour change: added with OPS-1018.
 - Evidence: UNVERIFIED
