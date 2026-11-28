@@ -243,6 +243,7 @@ const WRITE_METHODS_PORTAL = [
   "recruitment.api.candidate_auth.update_me",
   "recruitment.api.candidate_portal_survey.submit_survey",
   "recruitment.api.candidate_raise_request.create_raise_request",
+  "recruitment.api.channels.careers.upload_application_file",
   "recruitment.api.channels.pre_offer.submit_application",
   "recruitment.api.ctc_proposal_portal.respond",
   "recruitment.api.ctc_proposal_portal.respond_my_proposal",

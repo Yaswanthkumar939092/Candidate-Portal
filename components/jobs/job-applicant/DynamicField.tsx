@@ -18,6 +18,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { JobApplicationTableField } from "./ChildTable";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { applyJobPath } from "@/lib/careers/job-route";
+import { uploadApplicationFile } from "@/lib/services/careers-upload";
 import {
   validateJobAppField,
 } from "@/lib/validation/job-application-validation";
@@ -342,6 +343,11 @@ export function JobApplicationStep({
 
   // ── Field overrides ───────────────────────────────────────────────────────
 
+  // The careers form uploads through its own session-scoped method; Frappe's generic upload_file is not
+  // reachable from the portal. Campus invites keep the shared uploader.
+  const careersUpload = (fieldname: string) =>
+    isCampus ? undefined : (file: File) => uploadApplicationFile(file, fieldname);
+
   const fieldOverrides = {
     Attach: {
       component: ({
@@ -363,6 +369,7 @@ export function JobApplicationStep({
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={careersUpload(field.fieldname)}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
@@ -389,6 +396,7 @@ export function JobApplicationStep({
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={careersUpload(field.fieldname)}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
