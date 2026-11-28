@@ -49,6 +49,7 @@ Backend methods the front end calls (grouped by hand from a script that listed e
 | `recruitment.api.ctc_proposal_portal.{respond, respond_my_proposal}` | POST | `lib/services/ctc-proposal.ts:44-48` |
 | `recruitment.api.direct_applicant_portal.{get_form, get_my_form, search_link, search_my_link}` | GET | `lib/services/direct-applicant-form.ts:9,50-60` |
 | `recruitment.api.direct_applicant_portal.{upload_file, upload_my_file, submit_form, submit_my_form}` | POST | `lib/services/direct-applicant-form.ts:63-80` |
+| `recruitment.api.channels.careers.upload_application_file` | POST multipart | `lib/services/careers-upload.ts` (added after `Described at`; OPS-1018) |
 | `recruitment.job_offer_utils.{get_job_offer_summary, get_rejection_reasons, get_job_offer_status, download_job_offer_pdf}` | GET | `lib/services/jobOffer.ts:92,96,163,229` |
 | `recruitment.job_offer_utils.job_offer_update` | POST | `lib/services/jobOffer.ts:153` |
 | `recruitment.job_offer_utils.download_job_offer_pdf`, `.preview_culture_book` as URLs | GET (browser fetch or link) | `lib/services/jobOffer.ts:107,116,132` |
@@ -104,6 +105,7 @@ Callers of these methods are specced in PWHR-1366 (onboarding, dashboard, jobs, 
 - A3.6: When the upstream `fetch` throws it answers 502 `{ error: "Backend request failed" }`; an upstream redirect is returned as it is, not followed (`app/backend/[...path]/route.ts:108-122`). [CAND-02-A3.2B]
 - A3.7: It answers 503 `{ error: "Backend unavailable" }` and makes no upstream call when `FRAPPE_BASE_URL` is empty, is not `http` or `https`, carries a user name, password, query or hash, or has a path other than `/`; `NEXT_PUBLIC_FRAPPE_URL` is not consulted (`app/backend/[...path]/route.ts:27-45,83-86`). [CAND-02-A3.3A]
 - A3.8: A catch-all of `["", "evil.test", "file"]` still goes to the configured host, because only the pathname is assigned (`app/backend/[...path]/route.ts:89-90`). [CAND-02-A3.4B]
+- A3.9: Added after `Described at` (OPS-1018, read at `main` `77b7f36`; cited by path, no line numbers). The proxy forwards only the Frappe methods named in `ALLOWED_METHODS` and answers 404 for any other path, whatever cookie the caller sends; methods in `POST_ONLY_METHODS` answer 405 to any verb but POST. `recruitment.api.channels.careers.upload_application_file` is in both sets, so the careers application form can upload an Attach field by POST; Frappe's generic `upload_file` is not in `ALLOWED_METHODS` and answers 404 (`app/backend/[...path]/route.ts`). [CAND-02-A3.5A]
 
 ### A4: Health and feature flags in the browser
 
@@ -250,6 +252,7 @@ None. No scheduler, no server hooks, no patches. The container health check is t
 - G12: Branch drift (see the header). Issue: PWHR-1518.
 - G13: Withdrawn. `lib/services/action-center.ts` no longer reads or writes `Candidate Raise Request` through `/api/resource/`; it calls the named methods `get_my_raise_requests` and `create_raise_request` (OPS-968). PWHR-1554 needs re-triage.
 - G14: Every case stubs `fetch`, the router, the services or the API-key routes; none talks to a real Frappe site. Hosted CI is UNVERIFIED.
+- G15: A3.4 and G1 describe the proxy at `Described at` (no allowlist). At `main` `77b7f36` the proxy has the `ALLOWED_METHODS` and `POST_ONLY_METHODS` sets (A3.9), so A3.4 and G1 are out of date for the current code; this pass added A3.9 only and did not re-read A3.1 to A3.8 or the other clauses at `main`. Not filed: no owner named.
 - Statutory source: not applicable.
 
 ## 10. Uncovered behaviour
@@ -499,6 +502,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-02-A3.3A](02-api-client-and-backend-contract.md#cand-02-a3-3a) | The proxy refuses an invalid or missing runtime backend URL. | [`answers 503 with a fixed body and makes no upstream call when FRAPPE_BASE_URL is unset, has credentials, a query, a path, or a non-http scheme, and ignores NEXT_PUBLIC_FRAPPE_URL`](../../../tests/spec/cand-02-more.test.ts) |
 | [CAND-02-A3.4A](02-api-client-and-backend-contract.md#cand-02-a3-4a) | Path and query are preserved. | [`uses runtime upstream and preserves the path and query`](../../../tests/delivery/proxy.test.ts) |
 | [CAND-02-A3.4B](02-api-client-and-backend-contract.md#cand-02-a3-4b) | A double-slash path stays on the configured host. | [`cannot replace the configured origin with a double slash path`](../../../tests/delivery/proxy.test.ts) |
+| [CAND-02-A3.5A](02-api-client-and-backend-contract.md#cand-02-a3-5a) | The careers upload method is forwarded by POST only, and the generic `upload_file` answers 404. | [`forwards the careers upload method by POST only and answers 404 for the generic upload_file`](../../../tests/spec/cand-02-proxy.test.ts) |
 
 <a id="cand-02-a3-1a"></a>
 #### CAND-02-A3.1A: Proxy request headers
@@ -586,6 +590,17 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: mapped: `tests/delivery/proxy.test.ts::cannot replace the configured origin with a double slash path`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: Services and routes are tested with `fetch`, the router or the services mocked; no real HTTP or Frappe backend. Mapped test: only the `Spec:` comment was added.
+- Evidence: UNVERIFIED
+
+<a id="cand-02-a3-5a"></a>
+#### CAND-02-A3.5A: Careers upload through the proxy
+
+- Precondition: `FRAPPE_BASE_URL` is a synthetic host; `fetch` is stubbed.
+- Action: POST to `api/method/recruitment.api.channels.careers.upload_application_file`; GET the same path; POST to `api/method/upload_file`.
+- Expected result: The POST is forwarded upstream as a POST to the same method; the GET answers 405 with no upstream call; the generic `upload_file` answers 404 with no upstream call `app/backend/[...path]/route.ts`
+- Test: characterization: `tests/spec/cand-02-proxy.test.ts::forwards the careers upload method by POST only and answers 404 for the generic upload_file`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is stubbed; no real HTTP or Frappe backend, and the backend method is not deployed to Operate yet. Behaviour change: this case was added with OPS-1018 (portal PR #125).
 - Evidence: UNVERIFIED
 
 <a id="cand-02-a4"></a>

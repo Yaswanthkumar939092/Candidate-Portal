@@ -119,3 +119,25 @@ describe("/backend proxy response side", () => {
     expect(redirected.headers.get("location")).toBe("http://elsewhere.example.invalid/")
   })
 })
+
+describe("/backend proxy careers upload", () => {
+  // Spec: CAND-02-A3.5A (docs/spec/clauses/02-api-client-and-backend-contract.md#cand-02-a3-5a)
+  // Characterization: pins current behaviour, not endorsed.
+  it("forwards the careers upload method by POST only and answers 404 for the generic upload_file", async () => {
+    const method = "api/method/recruitment.api.channels.careers.upload_application_file"
+    const post = await call(route.POST, `http://portal.example.invalid/backend/${method}`, method.split("/"), { method: "POST", body: "payload" })
+    expect(post.status).toBe(201)
+    expect(sent!.url).toBe(`http://frappe.example.invalid:8000/${method}`)
+    expect(sent!.init.method).toBe("POST")
+
+    sent = null
+    const get = await call(route.GET, `http://portal.example.invalid/backend/${method}`, method.split("/"))
+    expect(get.status).toBe(405)
+    expect(sent).toBeNull()
+
+    const generic = "api/method/upload_file"
+    const denied = await call(route.POST, `http://portal.example.invalid/backend/${generic}`, generic.split("/"), { method: "POST", body: "payload" })
+    expect(denied.status).toBe(404)
+    expect(sent).toBeNull()
+  })
+})

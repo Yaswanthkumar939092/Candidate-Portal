@@ -13,6 +13,8 @@ describe("uploadApplicationFile", () => {
     vi.stubGlobal("fetch", fetchMock);
   });
 
+  // Spec: CAND-07-A12.1A (docs/spec/clauses/07-services-and-hooks.md#cand-07-a12-1a)
+  // Characterization: pins current behaviour, not endorsed.
   it("posts the file and its field to the careers upload method with the session cookie", async () => {
     fetchMock.mockReturnValue(
       reply(200, { message: { success: true, data: { file_url: "/private/files/cv.pdf", file_name: "cv.pdf" } } }),
@@ -29,6 +31,8 @@ describe("uploadApplicationFile", () => {
     expect((body.get("file") as File).name).toBe("cv.pdf");
   });
 
+  // Spec: CAND-07-A12.1B (docs/spec/clauses/07-services-and-hooks.md#cand-07-a12-1b)
+  // Characterization: pins current behaviour, not endorsed.
   it("shows the server's reason when the file is refused", async () => {
     fetchMock.mockReturnValue(
       reply(400, { message: { success: false, message: "Unsupported file type. Allowed: .doc, .pdf.", data: null } }),
@@ -38,6 +42,8 @@ describe("uploadApplicationFile", () => {
     );
   });
 
+  // Spec: CAND-07-A12.1C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a12-1c)
+  // Characterization: pins current behaviour, not endorsed.
   it("falls back to a generic message when the response is not JSON", async () => {
     fetchMock.mockReturnValue(Promise.resolve({ ok: false, status: 404, json: () => Promise.reject(new Error("x")) } as Response));
     await expect(uploadApplicationFile(new File(["x"], "cv.pdf"), "resume_attachment")).rejects.toThrow();
