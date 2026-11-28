@@ -9,6 +9,7 @@ import { frappeApiBase } from "../frappe-base";
 import { frappeErrorMessage } from "../frappe-error";
 
 const METHOD = "recruitment.api.channels.careers.upload_application_file";
+const PRE_OFFER_METHOD = "recruitment.api.channels.pre_offer.upload_pre_offer_file";
 
 export async function uploadApplicationFile(
   file: File,
@@ -20,7 +21,27 @@ export async function uploadApplicationFile(
   // The opening lets the server use that opening's own field set, not only the defaults.
   if (jobOpening) form.append("job_opening", jobOpening);
   form.append("file", file);
-  const res = await fetch(`${frappeApiBase()}/api/method/${METHOD}`, {
+  return postParkedUpload(METHOD, form);
+}
+
+/**
+ * Pre-offer form (Action Center): the same session-scoped upload, for the applicant the candidate owns.
+ * The server checks the field is an Attach field (or Attach table column) of that applicant's pre-offer form.
+ */
+export async function uploadPreOfferFile(
+  file: File,
+  fieldname: string,
+  jobApplicant: string,
+): Promise<{ file_url: string; file_name: string }> {
+  const form = new FormData();
+  form.append("job_applicant", jobApplicant);
+  form.append("fieldname", fieldname);
+  form.append("file", file);
+  return postParkedUpload(PRE_OFFER_METHOD, form);
+}
+
+async function postParkedUpload(method: string, form: FormData): Promise<{ file_url: string; file_name: string }> {
+  const res = await fetch(`${frappeApiBase()}/api/method/${method}`, {
     method: "POST",
     body: form,
     credentials: "include",
