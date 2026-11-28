@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { JobDetailDialog } from "@/components/jobs/job-detail-dialog"
+import { JobOpeningService } from "@/lib/services/jobOpeningService"
 import { useRouter } from "next/navigation"
 import React from "react"
 
@@ -97,6 +98,37 @@ describe("JobDetailDialog", () => {
     )
     expect(screen.getByText("Job Description")).toBeTruthy()
     expect(screen.getByText("Build amazing React applications")).toBeTruthy()
+  })
+
+  describe("description missing from the list row (OPS-1100)", () => {
+    const listRow = { ...mockJob, description: "" }
+
+    it("reads the description from the opening and shows it", async () => {
+      const spy = vi
+        .spyOn(JobOpeningService, "getOpeningDescription")
+        .mockResolvedValue("<p>Fetched description body</p>")
+      render(<JobDetailDialog job={listRow} open={true} onOpenChange={mockOnOpenChange} />)
+      expect(await screen.findByText("Fetched description body")).toBeTruthy()
+      expect(spy).toHaveBeenCalledWith("job-1")
+    })
+
+    it("does not fetch when the row already has a description", () => {
+      const spy = vi.spyOn(JobOpeningService, "getOpeningDescription")
+      render(<JobDetailDialog job={mockJob} open={true} onOpenChange={mockOnOpenChange} />)
+      expect(spy).not.toHaveBeenCalled()
+    })
+
+    it("says so when the opening has no description", async () => {
+      vi.spyOn(JobOpeningService, "getOpeningDescription").mockResolvedValue("")
+      render(<JobDetailDialog job={listRow} open={true} onOpenChange={mockOnOpenChange} />)
+      expect(await screen.findByText(/not available yet/i)).toBeTruthy()
+    })
+
+    it("says so when the request fails", async () => {
+      vi.spyOn(JobOpeningService, "getOpeningDescription").mockRejectedValue(new Error("boom"))
+      render(<JobDetailDialog job={listRow} open={true} onOpenChange={mockOnOpenChange} />)
+      expect(await screen.findByText(/not available yet/i)).toBeTruthy()
+    })
   })
 
   it("calls onOpenChange when Cancel button is clicked", async () => {

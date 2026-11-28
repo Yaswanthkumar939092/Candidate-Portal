@@ -20,6 +20,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { JobOpeningService } from "@/lib/services/jobOpeningService";
 import { applyJobPath } from "@/lib/careers/job-route";
 
 interface JobDetailDialogProps {
@@ -60,7 +62,31 @@ export function JobDetailDialog({
   onOpenChange,
   applyHref,
 }: JobDetailDialogProps) {
+  const jobId = job?.id;
+  const hasDescription = !!job?.description;
+  // The list API leaves the description out, so a card opens this dialog with an
+  // empty one. Read it from the opening itself, once, when the dialog opens (OPS-1100).
+  const [fetched, setFetched] = useState<{ id: string; text: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!open || !jobId || hasDescription) return;
+    let cancelled = false;
+    JobOpeningService.getOpeningDescription(jobId)
+      .then((text) => {
+        if (!cancelled) setFetched({ id: jobId, text });
+      })
+      .catch(() => {
+        if (!cancelled) setFetched({ id: jobId, text: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, jobId, hasDescription]);
+
   if (!job) return null;
+
+  const descriptionHtml = job.description || (fetched?.id === job.id ? fetched.text : "") || "";
+  const descriptionLoading = !hasDescription && open && fetched?.id !== job.id;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -129,10 +155,18 @@ export function JobDetailDialog({
     }
   `}</style>
 
-            <div
-              className="ql-editor prose prose-sm max-w-none text-muted-foreground"
-              dangerouslySetInnerHTML={{ __html: job.description || "" }}
-            />
+            {descriptionLoading ? (
+              <p className="text-sm text-muted-foreground">Loading job description…</p>
+            ) : descriptionHtml ? (
+              <div
+                className="ql-editor prose prose-sm max-w-none text-muted-foreground"
+                dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                The job description for this opening is not available yet.
+              </p>
+            )}
           </>
         </div>
 

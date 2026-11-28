@@ -58,6 +58,18 @@ export const JobOpeningService = {
     };
   },
 
+  /**
+   * Job description for one published opening. list_openings deliberately leaves
+   * description out of its rows, so a card's description is always empty; the
+   * detail dialog reads it here (get_opening) when it opens (OPS-1100).
+   */
+  getOpeningDescription: async (name: string): Promise<string> => {
+    const opening = (await FrappeAPI.get("recruitment.api.v1.candidate.get_opening", { name })) as {
+      description?: string | null;
+    } | null;
+    return opening?.description ?? "";
+  },
+
   getCampusInviteOpenings: async (
     campusInvite: string,
     email?: string,
