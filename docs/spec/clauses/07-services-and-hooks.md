@@ -1728,5 +1728,5 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: One POST goes to `.../api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `job_applicant`, `fieldname` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts:13-70`
 - Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser. The wiring in `PreOfferStep` and `PreOfferTableField` has no component test (section 10). Behaviour change: added with OPS-1018 (Action Center follow-up).
+- Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser. The wiring of a top-level Attach field in `PreOfferStep` is checked by `tests/components/pre-offer-form-upload.test.tsx` (not a mapped case); the table-cell wiring in `PreOfferTableField` has no test (section 10). Behaviour change: added with OPS-1018 (Action Center follow-up).
 - Evidence: UNVERIFIED
