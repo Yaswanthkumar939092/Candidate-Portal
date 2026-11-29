@@ -64,14 +64,25 @@ export default function MyJobsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [applyFormOpen, setApplyFormOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"applied" | "drafts" | "saved">(
-    "applied",
-  );
-
   // Derive applied count from API applications array
   const appliedCount = apiData?.applications?.length ?? 0;
   const draftCount = drafts.length;
   const savedCount = savedJobsDetails.length;
+
+  // The tab the candidate picked. Until they pick one, the page chooses: Applied Jobs, unless
+  // there are no applications and at least one draft, then Draft Applications. The choice waits
+  // for both lists to load so it does not flip as they arrive, and it stays on Applied Jobs when
+  // the applications request failed (the error message is shown on that tab). A pick by the
+  // candidate always wins.
+  const [pickedTab, setPickedTab] = useState<"applied" | "drafts" | "saved" | null>(
+    null,
+  );
+  const defaultTab: "applied" | "drafts" =
+    !isLoading && !error && !isLoadingDrafts && appliedCount === 0 && draftCount > 0
+      ? "drafts"
+      : "applied";
+  const activeTab = pickedTab ?? defaultTab;
+  const setActiveTab = setPickedTab;
 
   const handleDeleteDraft = (jobId: string) => {
     deleteDraft(
