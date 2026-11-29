@@ -102,7 +102,7 @@ describe("Home: draft application alert (OPS-1110)", () => {
   // Characterization: pins current behaviour, not endorsed.
   // Spec: CAND-04-A9.3A (docs/spec/clauses/04-dashboard.md#cand-04-a9-3a)
   it("opens Draft Applications, not a job link, for one draft with no usable opening", () => {
-    const openings: unknown[] = [null, "", "   ", "null", undefined]
+    const openings: unknown[] = [null, "", "   ", "null", "NULL", "Null", " None ", "undefined", "UNDEFINED", undefined]
     for (const opening of openings) {
       setDrafts([{ name: "HR-APP-2", job_opening: opening, job_title: "Should not be shown" }])
       const { unmount } = render(<DraftApplicationAlert email={EMAIL} />)

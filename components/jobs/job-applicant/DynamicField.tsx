@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useJobApp } from "@/lib/contexts/job-application-context";
 import {
   useCreateJobApplicant,
+  useRefreshDrafts,
 } from "@/lib/hooks/useJobOpening";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -153,6 +154,7 @@ export function JobApplicationStep({
 }: JobApplicationStepProps) {
   const { setStepData } = useJobApp();
   const { mutate: createApplicant, isPending } = useCreateJobApplicant();
+  const refreshDrafts = useRefreshDrafts();
   const router = useRouter();
   const searchParams = useSearchParams();
   const campusInvite = searchParams.get("campus_invite");
@@ -170,6 +172,8 @@ export function JobApplicationStep({
       setIsSavingDraft(true);
       try {
         const res = await jobApplicationService.saveDraft({ job_opening: jobID, form_data: formData });
+        // Home and My Jobs list drafts: let them ask again, so a new draft shows at once (OPS-1112).
+        void refreshDrafts();
         if (announce) {
           toast.success(
             res?.status === "submitted" ? "You have already applied for this job." : "Draft saved.",

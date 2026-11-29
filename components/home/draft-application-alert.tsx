@@ -11,14 +11,17 @@ import { applyJobPath } from "@/lib/careers/job-route";
 /** My Jobs with the Draft Applications tab open (read by `app/(portal)/my-jobs/page.tsx`). */
 export const DRAFT_APPLICATIONS_PATH = "/my-jobs?tab=drafts";
 
+/** Texts that stand for "no opening", compared in lower case ("NULL" and "None" count too). */
+const UNUSABLE_OPENING_TEXT = ["null", "undefined", "none"];
+
 /**
  * A Job Opening id that can go into the apply-page link. A draft made from an e-mail has none:
- * the backend sends null, an empty string, or in some paths the text "null".
+ * the backend sends null, an empty string, or in some paths the text "null" (any letter case).
  */
 function usableOpening(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const id = value.trim();
-  if (id === "" || id === "null" || id === "undefined") return null;
+  if (id === "" || UNUSABLE_OPENING_TEXT.includes(id.toLowerCase())) return null;
   return id;
 }
 

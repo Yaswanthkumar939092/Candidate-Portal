@@ -6,7 +6,8 @@ import {
   useCreateJobApplicant, 
   useGetAllDrafts,
   useDeleteDraftJobApplicant,
-  useJobApplicationForm
+  useJobApplicationForm,
+  useRefreshDrafts,
 } from "@/lib/hooks/useJobOpening";
 import { 
   JobOpeningService, 
@@ -201,6 +202,81 @@ describe("useJobOpening Hooks", () => {
       result.current.mutate({} as any);
       await waitFor(() => expect(result.current.isError).toBe(true));
       expect(consoleErrorSpy).toHaveBeenCalled();
+    });
+  });
+
+  // OPS-1112: Home (the draft alert) and My Jobs read ["all-drafts", email]. Submit, save and discard must
+  // not leave the old list in the cache for Home to draw first: `invalidateQueries` alone refetches only
+  // lists that are on screen, so a list nobody shows is removed instead.
+  describe("Drafts cache (OPS-1112)", () => {
+    const EMAIL = "candidate@example.invalid";
+    const KEY = ["all-drafts", EMAIL];
+    const seedDrafts = () => {
+      queryClient.setQueryData(KEY, { data: [{ name: "HR-APP-1" }] });
+      queryClient.setQueryData(["job-opening", 1], { openings: [] });
+    };
+
+    beforeEach(() => {
+      vi.spyOn(console, "log").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // Characterization: pins current behaviour, not endorsed.
+    // Spec: CAND-04-A9.8A (docs/spec/clauses/04-dashboard.md#cand-04-a9-8a)
+    it("a submitted application drops the cached drafts list that nobody is showing", async () => {
+      (jobApplicationService.submitApplication as any).mockResolvedValue({ status: "ok" });
+      seedDrafts();
+      const { result } = renderHook(() => useCreateJobApplicant(), { wrapper });
+      result.current.mutate({ opening: "job1", data: {} } as any);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(queryClient.getQueryData(KEY)).toBeUndefined();
+    });
+
+    // Characterization: pins current behaviour, not endorsed.
+    // Spec: CAND-04-A9.8B (docs/spec/clauses/04-dashboard.md#cand-04-a9-8b)
+    it("a discarded draft drops the cached drafts list that nobody is showing", async () => {
+      (draftJobApplicantService.deleteDraftJobApplicant as any).mockResolvedValue({});
+      seedDrafts();
+      const { result } = renderHook(() => useDeleteDraftJobApplicant(), { wrapper });
+      result.current.mutate({} as any);
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(queryClient.getQueryData(KEY)).toBeUndefined();
+    });
+
+    it("useRefreshDrafts drops an unwatched drafts list and leaves other lists alone", async () => {
+      seedDrafts();
+      const { result } = renderHook(() => useRefreshDrafts(), { wrapper });
+      await result.current();
+      expect(queryClient.getQueryData(KEY)).toBeUndefined();
+      expect(queryClient.getQueryData(["job-opening", 1])).toEqual({ openings: [] });
+    });
+
+    it("a drafts list that is on screen stays visible and is read again", async () => {
+      (draftJobApplicantService.getAllDrafts as any)
+        .mockResolvedValueOnce({ data: [{ name: "HR-APP-1" }] })
+        .mockResolvedValueOnce({ data: [] });
+      const { result } = renderHook(
+        () => ({ drafts: useGetAllDrafts(EMAIL), refresh: useRefreshDrafts() }),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.drafts.data).toEqual({ data: [{ name: "HR-APP-1" }] }));
+      const done = result.current.refresh();
+      expect(result.current.drafts.data).toEqual({ data: [{ name: "HR-APP-1" }] });
+      await done;
+      await waitFor(() => expect(result.current.drafts.data).toEqual({ data: [] }));
+      expect(draftJobApplicantService.getAllDrafts).toHaveBeenCalledTimes(2);
+    });
+
+    it("a failed discard leaves the cached drafts list as it is", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      (draftJobApplicantService.deleteDraftJobApplicant as any).mockRejectedValue(new Error("err"));
+      seedDrafts();
+      const { result } = renderHook(() => useDeleteDraftJobApplicant(), { wrapper });
+      result.current.mutate({} as any);
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(queryClient.getQueryData(KEY)).toEqual({ data: [{ name: "HR-APP-1" }] });
     });
   });
 });

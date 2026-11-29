@@ -1,5 +1,6 @@
  
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SubmitApplicationPayload, SubmitApplicationResponse, ListOpeningsResponse } from "../../types/job";
 import {
   JobOpeningService,
@@ -50,12 +51,35 @@ export const useJobOpening = ({
   });
 };
 
+/** Cache key of the candidate's Draft Applications. Home (alert) and My Jobs read it. */
+export const DRAFTS_QUERY_KEY = ["all-drafts"] as const;
+
+/**
+ * Makes the drafts lists read again after a draft was submitted, saved or discarded (OPS-1112).
+ *
+ * - A list nobody is showing (Home while the candidate is on the apply page or My Jobs) is removed from
+ *   the cache. `invalidateQueries` alone would leave the old list there, refetch nothing, and Home would
+ *   draw it on first paint until the reply came back. With no cached list the alert shows nothing while
+ *   it loads.
+ * - A list on screen (My Jobs) stays visible and is read again in the background.
+ */
+export const refreshDraftsCache = (queryClient: QueryClient) => {
+  queryClient.removeQueries({ queryKey: DRAFTS_QUERY_KEY, type: "inactive" });
+  return queryClient.invalidateQueries({ queryKey: DRAFTS_QUERY_KEY });
+};
+
+export const useRefreshDrafts = () => {
+  const queryClient = useQueryClient();
+  return useCallback(() => refreshDraftsCache(queryClient), [queryClient]);
+};
+
 export const useCreateJobApplicant = () => {
   const queryClient = useQueryClient();
   return useMutation<SubmitApplicationResponse, Error, SubmitApplicationPayload>({
     mutationFn: jobApplicationService.submitApplication,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["job-opening"] });
+      refreshDraftsCache(queryClient);
     },
     onError: (error: Error) => console.error("❌ Error creating applicant:", error),
   });
@@ -63,7 +87,7 @@ export const useCreateJobApplicant = () => {
 
 export const useGetAllDrafts = (email: string) => {
   return useQuery<any>({
-    queryKey: ["all-drafts", email],
+    queryKey: [...DRAFTS_QUERY_KEY, email],
     queryFn: () => draftJobApplicantService.getAllDrafts(email),
     enabled: !!email,
     retry: false,
@@ -71,9 +95,13 @@ export const useGetAllDrafts = (email: string) => {
 };
 
 export const useDeleteDraftJobApplicant = () => {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: draftJobApplicantService.deleteDraftJobApplicant,
-    onSuccess: (data) => console.log("✅ Draft Deleted:", data),
+    onSuccess: (data) => {
+      refreshDraftsCache(queryClient);
+      console.log("✅ Draft Deleted:", data);
+    },
     onError: (error: any) => console.error("❌ Error deleting draft:", error),
   });
 };

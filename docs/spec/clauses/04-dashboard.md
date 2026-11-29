@@ -119,13 +119,14 @@ The order of the page's region choice, as coded:
 Added after `Described at` (OPS-1110, 29 Nov 2026). `components/home/draft-application-alert.tsx` does not exist at the `Described at` commit, so it is cited by name without line numbers; the checker reads line citations at that commit. The other citations in this section point to files that exist there; their line numbers are those of the current working tree.
 
 - A9.1: When the onboarding dashboard is gated off, `HomeShell` shows `DraftApplicationAlert` for the signed-in candidate between the welcome text and the promo block. It gets the e-mail `user.email`, else `user.user_metadata.email`, else an empty string (`app/(portal)/dashboard/page.tsx:155-178,196-202`). [CAND-04-A9.7A] The onboarding dashboard (gate open) does not show it.
-- A9.2: The alert reads the drafts through `useGetAllDrafts` with the e-mail, or with an empty string when `SAVED_AND_DRAFTS_ENABLED` is false or the candidate has no e-mail; an empty string disables the request, so the alert asks for nothing and shows nothing (`components/home/draft-application-alert.tsx`, `lib/hooks/useJobOpening.ts:64-71`). [CAND-04-A9.1C]
+- A9.2: The alert reads the drafts through `useGetAllDrafts` with the e-mail, or with an empty string when `SAVED_AND_DRAFTS_ENABLED` is false or the candidate has no e-mail; an empty string disables the request, so the alert asks for nothing and shows nothing (`components/home/draft-application-alert.tsx`, `lib/hooks/useJobOpening.ts:81-88`). [CAND-04-A9.1C]
 - A9.3: The alert renders nothing while the drafts load, when the request fails, when the reply has no list, and when the list is empty. A failed load shows no error text on Home (`components/home/draft-application-alert.tsx`). [CAND-04-A9.1A] [CAND-04-A9.1B] [CAND-04-A9.6A]
 - A9.4: One draft with a usable Job Opening: the alert says "You have an application waiting to be completed.", names the job (`job_title`, else the opening id) and shows the button "Continue application", a link to `applyJobPath(opening)` (`/open-jobs/<encoded opening>/apply-job`), so the candidate continues the same draft (`components/home/draft-application-alert.tsx`). [CAND-04-A9.2A] [CAND-04-A9.2B]
-- A9.5: A Job Opening is usable when it is a string that is not blank and is not the text "null" or "undefined". One draft with no usable opening (the draft made from an e-mail, OPS-1098) gets the same message with no job name and the button "View drafts", a link to `/my-jobs?tab=drafts`; no link is built from an empty or null opening (`components/home/draft-application-alert.tsx`). [CAND-04-A9.3A]
+- A9.5: A Job Opening is usable when it is a string that is not blank and, compared without regard to letter case, is not the text "null", "undefined" or "none" (so "NULL" and "None" are not usable either; OPS-1112). One draft with no usable opening (the draft made from an e-mail, OPS-1098) gets the same message with no job name and the button "View drafts", a link to `/my-jobs?tab=drafts`; no link is built from an empty or null opening (`components/home/draft-application-alert.tsx`). [CAND-04-A9.3A]
 - A9.6: Two or more drafts: the alert says "You have N applications waiting to be completed." and the button "View drafts" links to `/my-jobs?tab=drafts` (`components/home/draft-application-alert.tsx`). [CAND-04-A9.4A]
 - A9.7: The alert is an `Alert` (role `alert`); its button is an anchor, so it is in the tab order and works from the keyboard (`components/home/draft-application-alert.tsx`, `components/ui/alert.tsx:25-32`). [CAND-04-A9.5A]
 - A9.8: My Jobs opens on Draft Applications when the address has `?tab=drafts` and drafts are enabled; a later click on a tab wins. That rule is TAB-9 in `docs/spec/features/my-jobs-default-tab.md`, not a case here (`app/(portal)/my-jobs/page.tsx:94-98`).
+- A9.9: The drafts list is cached under `["all-drafts", <e-mail>]` with a stale time of 0, so a list left in the cache is drawn on first paint and read again only after that. When a draft is submitted (`useCreateJobApplicant`), discarded (`useDeleteDraftJobApplicant`) or saved from the application form (`useRefreshDrafts`, called by `JobApplicationStep` after `saveDraft` returns), `refreshDraftsCache` runs: every `["all-drafts", ...]` list that no component is showing is removed from the cache, and every list that is on screen (My Jobs) is marked stale and read again in the background, keeping its rows meanwhile. Marking stale alone is not enough: it refetches only lists on screen, so the old list of an unshown Home would stay and be drawn first. With the list removed, Home shows no alert while the new read is pending, so the alert does not show a draft that is gone. A failed discard or a failed save changes nothing (`lib/hooks/useJobOpening.ts:54-74`, `useCreateJobApplicant` in the same file, `useDeleteDraftJobApplicant` in the same file (past the 89 lines at the `Described at` commit, so cited without lines), `components/jobs/job-applicant/DynamicField.tsx:157,168-190`). [CAND-04-A9.8A] [CAND-04-A9.8B] [CAND-04-A9.8C] [CAND-04-A9.8D] Issue: OPS-1112.
 
 ## 4. Data and permissions
 
@@ -1811,6 +1812,10 @@ Every case is `Evidence: UNVERIFIED`. Cases of kind `mapped` use a test that exi
 | [CAND-04-A9.5A](04-dashboard.md#cand-04-a9-5a) | Role alert; button is the first tab stop. | [`is an alert whose button can be reached and used with the keyboard`](../../../tests/components/draft-application-alert.test.tsx) |
 | [CAND-04-A9.6A](04-dashboard.md#cand-04-a9-6a) | A reply with no list shows nothing. | [`shows nothing when the reply has no list of drafts`](../../../tests/components/draft-application-alert.test.tsx) |
 | [CAND-04-A9.7A](04-dashboard.md#cand-04-a9-7a) | Home places the alert between welcome and promo. | [`flag off: the draft alert gets the candidate e-mail and sits under the welcome text, above the promo`](../../../tests/app/%28portal%29/dashboard/page-milestone1.test.tsx) |
+| [CAND-04-A9.8A](04-dashboard.md#cand-04-a9-8a) | A submitted application drops the unshown drafts list. | [`a submitted application drops the cached drafts list that nobody is showing`](../../../tests/lib/hooks/useJobOpening.test.tsx) |
+| [CAND-04-A9.8B](04-dashboard.md#cand-04-a9-8b) | A discarded draft drops the unshown drafts list. | [`a discarded draft drops the cached drafts list that nobody is showing`](../../../tests/lib/hooks/useJobOpening.test.tsx) |
+| [CAND-04-A9.8C](04-dashboard.md#cand-04-a9-8c) | A saved draft refreshes the drafts lists; a failed save does not. | [`makes the drafts lists ask again after a draft is saved, and not when the save fails`](../../../tests/components/job-application-draft-save.test.tsx) |
+| [CAND-04-A9.8D](04-dashboard.md#cand-04-a9-8d) | Home draws no alert for a draft just submitted or discarded while the new read is pending. | [`does not draw a draft that was just submitted or discarded while the new read is pending`](../../../tests/components/draft-application-alert-cache.test.tsx) |
 
 <a id="cand-04-a9-1a"></a>
 #### CAND-04-A9.1A: No draft shows nothing
@@ -1870,9 +1875,9 @@ Every case is `Evidence: UNVERIFIED`. Cases of kind `mapped` use a test that exi
 <a id="cand-04-a9-3a"></a>
 #### CAND-04-A9.3A: One draft with no usable opening opens Draft Applications
 
-- Precondition: One draft whose `job_opening` is null, an empty string, blank text, the text null, or missing; it has a `job_title` that must not show.
+- Precondition: One draft whose `job_opening` is null, an empty string, blank text, the text null, NULL, Null, None or undefined in any letter case, or missing; it has a `job_title` that must not show.
 - Action: Render `DraftApplicationAlert` with an e-mail, once for each value.
-- Expected result: The button View drafts links to /my-jobs?tab=drafts; the link has no null, undefined or open-jobs in it and the job title is not shown `components/home/draft-application-alert.tsx`
+- Expected result: The button View drafts links to /my-jobs?tab=drafts; the link has no null, undefined or open-jobs in it and the job title is not shown (OPS-1112 added the upper-case and mixed-case texts and "none") `components/home/draft-application-alert.tsx`
 - Test: characterization: `tests/components/draft-application-alert.test.tsx::opens Draft Applications, not a job link, for one draft with no usable opening`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `useGetAllDrafts` is mocked. That My Jobs then shows Choose a job is the My Jobs page rule (OPS-1098), not asserted here.
@@ -1920,4 +1925,48 @@ Every case is `Evidence: UNVERIFIED`. Cases of kind `mapped` use a test that exi
 - Test: characterization: `tests/app/(portal)/dashboard/page-milestone1.test.tsx::flag off: the draft alert gets the candidate e-mail and sits under the welcome text, above the promo`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: The alert, the promo and the dashboard hook are mocked; the order is read from the document order. Whether the gate open shows the alert is not asserted (it does not, A9.1).
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-8a"></a>
+#### CAND-04-A9.8A: A submitted application drops the unshown drafts list
+
+- Precondition: The query cache holds `["all-drafts", <e-mail>]` (no component shows it) and `["job-opening", 1]`; the submit request succeeds.
+- Action: Render `useCreateJobApplicant` and mutate once.
+- Expected result: The cached drafts list is gone (`undefined`) `lib/hooks/useJobOpening.ts:76-86`
+- Test: characterization: `tests/lib/hooks/useJobOpening.test.tsx::a submitted application drops the cached drafts list that nobody is showing`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The services are mocked. That a list on screen stays visible and is read again is checked by a test not named in the spec (`a drafts list that is on screen stays visible and is read again`); what Home then draws is CAND-04-A9.8D.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-8b"></a>
+#### CAND-04-A9.8B: A discarded draft drops the unshown drafts list
+
+- Precondition: The query cache holds `["all-drafts", <e-mail>]` (no component shows it); the discard request succeeds.
+- Action: Render `useDeleteDraftJobApplicant` and mutate once.
+- Expected result: The cached drafts list is gone (`undefined`) `useDeleteDraftJobApplicant` in `lib/hooks/useJobOpening.ts` (past the 89 lines at the `Described at` commit, so cited without lines)
+- Test: characterization: `tests/lib/hooks/useJobOpening.test.tsx::a discarded draft drops the cached drafts list that nobody is showing`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The services are mocked. A failed discard leaves the list as it is; that is checked by a test not named in the spec (`a failed discard leaves the cached drafts list as it is`).
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-8c"></a>
+#### CAND-04-A9.8C: A saved draft refreshes the drafts lists
+
+- Precondition: The application form is on a job opening that is not a campus invite; the save request first succeeds, then fails.
+- Action: Render `JobApplicationStep`, press Save draft, then make `saveDraft` fail and press Save draft again.
+- Expected result: The refresh function from `useRefreshDrafts` is called once after the first save and not after the failed one `components/jobs/job-applicant/DynamicField.tsx:157,168-190`
+- Test: characterization: `tests/components/job-application-draft-save.test.tsx::makes the drafts lists ask again after a draft is saved, and not when the save fails`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useRefreshDrafts` is mocked here; that it drops an unwatched drafts list and leaves other lists alone is checked by a test not named in the spec (`useRefreshDrafts drops an unwatched drafts list and leaves other lists alone`).
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-8d"></a>
+#### CAND-04-A9.8D: Home draws no alert for a draft just submitted or discarded while the new read is pending
+
+- Precondition: The cache holds a list of one draft for the e-mail that no component shows; `refreshDraftsCache` has run (as after a submit or a discard); the new read of the drafts has not replied.
+- Action: Render `DraftApplicationAlert` with the e-mail, with the real `useGetAllDrafts` and a `getAllDrafts` that never replies.
+- Expected result: No element with role alert, the container is empty, and `getAllDrafts` was called with the e-mail `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert-cache.test.tsx::does not draw a draft that was just submitted or discarded while the new read is pending`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The service is mocked, and the submit and discard mutations are not run here (A9.8A and A9.8B cover them); `refreshDraftsCache` is called directly.
 - Evidence: UNVERIFIED

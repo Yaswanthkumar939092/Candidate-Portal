@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => ({ get: () => null }),
 }))
-vi.mock("@/lib/hooks/useJobOpening", () => ({ useCreateJobApplicant: () => ({ mutate: vi.fn(), isPending: false }) }))
+vi.mock("@/lib/hooks/useJobOpening", () => ({ useCreateJobApplicant: () => ({ mutate: vi.fn(), isPending: false }), useRefreshDrafts: () => vi.fn() }))
 vi.mock("sonner", () => ({ toast: { warning: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 import { jobApplicationService } from "@/lib/services/jobOpeningService"

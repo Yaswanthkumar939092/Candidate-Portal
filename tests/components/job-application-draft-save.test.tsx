@@ -38,6 +38,8 @@ import * as jobAppContext from "@/lib/contexts/job-application-context";
 import * as jobOpeningHooks from "@/lib/hooks/useJobOpening";
 import { jobApplicationService } from "@/lib/services/jobOpeningService";
 
+const refreshDrafts = vi.fn();
+
 const tab = {
   tab: "Basic Information",
   sections: [
@@ -84,6 +86,7 @@ describe("Careers application form keeps a draft", () => {
     vi.mocked(jobApplicationService.saveDraft).mockResolvedValue({ status: "saved" });
     (jobAppContext.useJobApp as any).mockReturnValue({ stepData: {}, setStepData: vi.fn() });
     (jobOpeningHooks.useCreateJobApplicant as any).mockReturnValue({ mutate: vi.fn(), isPending: false });
+    (jobOpeningHooks.useRefreshDrafts as any).mockReturnValue(refreshDrafts);
   });
 
   it("saves the entered values as a draft for the opening when the candidate goes to the next step", async () => {
@@ -107,6 +110,20 @@ describe("Careers application form keeps a draft", () => {
     fireEvent.click(screen.getByRole("button", { name: /Save draft/ }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Draft saved."));
     expect(jobApplicationService.saveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  // OPS-1112: Home and My Jobs read the drafts list; a saved draft makes them ask again.
+  // Characterization: pins current behaviour, not endorsed.
+  // Spec: CAND-04-A9.8C (docs/spec/clauses/04-dashboard.md#cand-04-a9-8c)
+  it("makes the drafts lists ask again after a draft is saved, and not when the save fails", async () => {
+    renderStep();
+    fireEvent.click(screen.getByRole("button", { name: /Save draft/ }));
+    await waitFor(() => expect(refreshDrafts).toHaveBeenCalledTimes(1));
+
+    vi.mocked(jobApplicationService.saveDraft).mockRejectedValue(new Error("boom"));
+    fireEvent.click(screen.getByRole("button", { name: /Save draft/ }));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalled());
+    expect(refreshDrafts).toHaveBeenCalledTimes(1);
   });
 
   it("does not stop the candidate when the draft cannot be saved", async () => {
