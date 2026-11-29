@@ -139,6 +139,20 @@ export const jobApplicationService = {
     return { status: response.status, name: response.receipt, source: "careers" };
   },
 
+  // Keep what the candidate has entered so far as a Draft Job Applicant (OPS-1098). Not for campus invites.
+  saveDraft: async ({
+    job_opening,
+    form_data,
+  }: {
+    job_opening: string;
+    form_data: Record<string, unknown>;
+  }): Promise<{ status: string }> => {
+    return (await FrappeAPI.post("recruitment.api.v1.candidate.save_draft", {
+      job_opening,
+      form_data,
+    })) as { status: string };
+  },
+
   getJobApplicationForm: async (
     job_opening?: string,
     isCampus?: boolean,
@@ -157,6 +171,20 @@ export const jobApplicationService = {
 
       const res = await FrappeAPI.get(endpoint, params);
 
+      // What the candidate saved earlier for this opening (a draft kept as they filled the form), so the
+      // form opens with it. Failing to read it must not stop the form.
+      let saved: Record<string, unknown> = {};
+      if (!isCampus && job_opening) {
+        try {
+          const draft = (await FrappeAPI.get("recruitment.api.v1.candidate.get_draft", {
+            opening: job_opening,
+          })) as { values?: Record<string, unknown> };
+          saved = draft?.values ?? {};
+        } catch {
+          saved = {};
+        }
+      }
+
       const fields = (res || []).map((field: ApplicationField) => ({
         fieldname: field.reference_name,
         label: field.display_name,
@@ -167,7 +195,7 @@ export const jobApplicationService = {
         tab_label: field.section,
         section_label: "Details",
         child_fields: field.columns ?? field.table_fields,
-        value: field.value,
+        value: saved[field.reference_name] ?? field.value,
         stage_requirement: field.stage_requirement,
       }));
 

@@ -19,9 +19,14 @@ import { JobApplicationTableField } from "./ChildTable";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { applyJobPath } from "@/lib/careers/job-route";
 import { uploadApplicationFile } from "@/lib/services/careers-upload";
+import { jobApplicationService } from "@/lib/services/jobOpeningService";
+import { toDraftFormData } from "@/lib/utils/draftPayload";
 import {
   validateJobAppField,
 } from "@/lib/validation/job-application-validation";
+
+// Draft saves run one after another (see persistDraft).
+let draftSaveQueue: Promise<void> = Promise.resolve();
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -153,6 +158,33 @@ export function JobApplicationStep({
   const campusInvite = searchParams.get("campus_invite");
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
+
+  // ── Keep what the candidate has entered as a Draft Job Applicant (OPS-1098) ──
+  // Saved when they go to the next step and when they press Save draft. A failed save never blocks the
+  // form: the candidate can carry on and submit as usual.
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const persistDraft = (values: Record<string, unknown>, announce: boolean): Promise<void> => {
+    if (campusInvite || isCampus || !jobID) return Promise.resolve();
+    const formData = toDraftFormData(values);
+    const run = async () => {
+      setIsSavingDraft(true);
+      try {
+        const res = await jobApplicationService.saveDraft({ job_opening: jobID, form_data: formData });
+        if (announce) {
+          toast.success(
+            res?.status === "submitted" ? "You have already applied for this job." : "Draft saved.",
+          );
+        }
+      } catch {
+        toast.warning("We could not save your progress. You can carry on and submit as usual.");
+      } finally {
+        setIsSavingDraft(false);
+      }
+    };
+    // One save at a time: a second save waits for the first, so two first saves cannot make two drafts.
+    draftSaveQueue = draftSaveQueue.then(run, run);
+    return draftSaveQueue;
+  };
 
   // ── Use methods from props instead of local useForm ─────────────────────
   const {
@@ -338,6 +370,7 @@ export function JobApplicationStep({
       return;
     }
 
+    void persistDraft({ ...methods.getValues(), ...data }, false);
     onNext();
   });
 
@@ -499,6 +532,16 @@ export function JobApplicationStep({
         </Button>
 
         <div className="flex items-center gap-2">
+          {!isCampus && !campusInvite && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void persistDraft(methods.getValues(), true)}
+              disabled={isPending || isSavingDraft}
+            >
+              Save draft
+            </Button>
+          )}
           <Button type="submit" disabled={isPending}>
             {isLastStep ? "Submit Application" : "Next Step"}
             {!isLastStep && <ChevronRight className="ml-1 h-4 w-4" />}

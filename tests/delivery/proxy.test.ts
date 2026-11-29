@@ -82,6 +82,7 @@ it.each([
 it.each([
   "/backend/api/method/recruitment.api.v1.candidate.list_openings",
   "/backend/api/method/recruitment.api.v1.candidate.submit_application",
+  "/backend/api/method/recruitment.api.v1.candidate.get_draft",
   "/backend/api/method/recruitment.api.candidate_auth.login",
 ])("proxies the candidate API route %s without granting backend permissions", async (path) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
@@ -169,6 +170,7 @@ const READ_METHODS_508 = [
 const WRITE_METHODS_508 = [
   "recruitment.api.channels.careers.toggle_saved_job_opening",
   "recruitment.api.channels.careers.delete_draft",
+  "recruitment.api.v1.candidate.save_draft",
   "recruitment.job_offer_utils.job_offer_update",
   "recruitment.dpdp_external_consent.start_consent_session",
   "recruitment.dpdp_consent.submit_dpdp_consent",

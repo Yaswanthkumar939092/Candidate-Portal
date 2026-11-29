@@ -49,11 +49,16 @@ describe("job application form loading", () => {
     })
 
     await jobApplicationService.getJobApplicationForm("CAND-TEST-OPN-0001", true, "CAND-TEST-0001@example.invalid", "CAND-TEST-CINV-0001")
-    expect(get).toHaveBeenNthCalledWith(2, "recruitment.api.channels.campus.get_application_fields", {
+    // The v1 form also reads the candidate's saved draft (call 2, OPS-1098); the campus form does not.
+    expect(get).toHaveBeenNthCalledWith(2, "recruitment.api.v1.candidate.get_draft", {
+      opening: "CAND-TEST-OPN-0001",
+    })
+    expect(get).toHaveBeenNthCalledWith(3, "recruitment.api.channels.campus.get_application_fields", {
       opening: "CAND-TEST-OPN-0001",
       email: "CAND-TEST-0001@example.invalid",
       campus_invite: "CAND-TEST-CINV-0001",
     })
+    expect(get).toHaveBeenCalledTimes(3)
   })
 
   // Spec: CAND-07-A9.1C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-1c)

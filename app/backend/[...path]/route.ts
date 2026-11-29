@@ -84,7 +84,7 @@ const DROP_FROM_UPSTREAM = new Set([
 // methods) answers 404 here, whatever cookie the caller sends. Add a method only
 // after reviewing it in cn-recruitment at the version Operate runs (OPS-507).
 const ALLOWED_METHODS = new Set([
-  ...["list_openings", "get_opening", "get_application_fields", "submit_application", "my_applications", "get_application"].map(name => `recruitment.api.v1.candidate.${name}`),
+  ...["list_openings", "get_opening", "get_application_fields", "submit_application", "my_applications", "get_application", "save_draft", "get_draft"].map(name => `recruitment.api.v1.candidate.${name}`),
   ...["get_auth_settings", "get_auth_page_content", "login", "signup", "request_email_signup_otp", "request_otp", "verify_otp", "logout", "me"].map(name => `recruitment.api.candidate_auth.${name}`),
   "recruitment.api.candidate_portal.get_website_branding",
   // Guest read of admin-set promotion copy; no candidate data (OPS-507).
@@ -146,6 +146,8 @@ const ALLOWED_METHODS = new Set([
 const POST_ONLY_METHODS = new Set([
   "recruitment.api.channels.careers.toggle_saved_job_opening",
   "recruitment.api.channels.careers.delete_draft",
+  // Keeps the candidate's entries so far as a Draft Job Applicant (cn-recruitment, OPS-1098).
+  "recruitment.api.v1.candidate.save_draft",
   "recruitment.job_offer_utils.job_offer_update",
   "recruitment.dpdp_external_consent.start_consent_session",
   "recruitment.dpdp_consent.submit_dpdp_consent",
