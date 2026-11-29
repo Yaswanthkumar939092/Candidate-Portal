@@ -12,6 +12,7 @@ import { InfoCard } from "@/components/dashboard/info-card";
 import { KeyContacts } from "@/components/dashboard/key-contacts";
 import { JourneyCountdown } from "@/components/dashboard/journey-countdown";
 import { HomePromo } from "@/components/home/home-promo";
+import { DraftApplicationAlert } from "@/components/home/draft-application-alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useDashboard } from "@/lib/hooks/useDashboard";
@@ -151,7 +152,13 @@ function DashboardErrorState({
  * instead keeps /dashboard a usable Home destination for the top nav and
  * brand lockup.
  */
-function HomeShell({ displayName }: { displayName: string }) {
+function HomeShell({
+  displayName,
+  email,
+}: {
+  displayName: string;
+  email: string;
+}) {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
       <div>
@@ -163,6 +170,8 @@ function HomeShell({ displayName }: { displayName: string }) {
           act on pending requests.
         </p>
       </div>
+      {/* OPS-1110: a candidate with an application waiting in Draft is pointed to it first. */}
+      <DraftApplicationAlert email={email} />
       <HomePromo />
     </div>
   );
@@ -185,7 +194,12 @@ export default function DashboardPage() {
       user?.user_metadata?.full_name ||
       user?.email?.split("@")[0] ||
       "";
-    return <HomeShell displayName={displayName} />;
+    return (
+      <HomeShell
+        displayName={displayName}
+        email={user?.email || user?.user_metadata?.email || ""}
+      />
+    );
   }
 
   const dashboardRegion = isLoading ? (

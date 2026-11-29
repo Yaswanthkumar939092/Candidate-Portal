@@ -4,7 +4,7 @@ Status: written before the code change was finished and kept in step with it. Sc
 
 Request: if the candidate has no applied jobs and one draft application, the Draft Applications tab opens by default.
 
-Inputs: the applied-jobs list (`useApplicantStatus`), the drafts list (`useGetAllDrafts`) and the saved-jobs list. No new request is added; the choice reads the results the page already has.
+Inputs: the `tab` query parameter (TAB-9), the applied-jobs list (`useApplicantStatus`), the drafts list (`useGetAllDrafts`) and the saved-jobs list. No new request is added; the choice reads the results the page already has.
 
 ## Criteria
 
@@ -32,6 +32,9 @@ Inputs: the applied-jobs list (`useApplicantStatus`), the drafts list (`useGetAl
 <a id="tab-8"></a>
 **TAB-8.** When drafts and saved jobs are switched off (`SAVED_AND_DRAFTS_ENABLED` false) the drafts request is disabled, the drafts count is 0 and Applied Jobs is the open tab, as before.
 
+<a id="tab-9"></a>
+**TAB-9.** (OPS-1110) The address `/my-jobs?tab=drafts` opens Draft Applications, whatever the applied-jobs and drafts counts and even while the lists are still loading. It is read from the address on each render, so it needs no extra request. A tab the candidate clicks afterwards stays open (TAB-5). Any other `tab` value, or none, changes nothing. When drafts and saved jobs are switched off (`SAVED_AND_DRAFTS_ENABLED` false) the parameter is ignored. Home's draft alert links here (clause SPEC-CAND-04, A9).
+
 ## Test map
 
 | Criterion | Test (`tests/app/(portal)/my-jobs/default-tab.test.tsx`) |
@@ -43,6 +46,7 @@ Inputs: the applied-jobs list (`useApplicantStatus`), the drafts list (`useGetAl
 | TAB-5 | keeps the tab the candidate picked when the lists change afterwards; keeps Saved Jobs ... when a refetch brings applications |
 | TAB-6 | does not make Saved Jobs the default when there are no applications or drafts |
 | TAB-7 | stays on Applied Jobs and shows the error when the applications request fails; ... when the drafts request fails |
+| TAB-9 | opens on Draft Applications for ?tab=drafts even when there is an application; ... while the lists are still loading; lets a click beat ?tab=drafts, and ignores any other tab value |
 | TAB-8 | not tested in this file (the flag is mocked on). Holds because both hooks are `enabled: !!email` and the page passes `""` when the flag is off; reviewed by reading the code. |
 
 ## Known behaviour

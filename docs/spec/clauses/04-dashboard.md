@@ -28,7 +28,7 @@ The order of the page's region choice, as coded:
 
 ## 2. Boundaries
 
-- In: `app/(portal)/dashboard/page.tsx`; `components/dashboard/{dpdp-consent-card,info-card,journey-countdown,key-contacts,onboarding-snapshot,welcome-header}.tsx`; `lib/hooks/useDashboard.ts`; `lib/services/dashboard.ts`; `lib/hooks/useApplicantStatus.ts` and `lib/services/applicantStatusService.ts` (the applied-jobs data the top bar and the My Jobs page read); `lib/utils/dpdp-consent.ts`; `types/dashboard.ts`; `types/consent.ts` (only `isExternalConsentMode`); `components/home/{home-promo,promo-carousel,promo-hero,promo-artwork,value-grid}.tsx`; `components/shared/empty-state.tsx`; the parts of `components/portal/portal-navigation.tsx` and `components/portal/survey-offer-navigation.tsx` that link to or refresh the dashboard.
+- In: `app/(portal)/dashboard/page.tsx`; `components/dashboard/{dpdp-consent-card,info-card,journey-countdown,key-contacts,onboarding-snapshot,welcome-header}.tsx`; `lib/hooks/useDashboard.ts`; `lib/services/dashboard.ts`; `lib/hooks/useApplicantStatus.ts` and `lib/services/applicantStatusService.ts` (the applied-jobs data the top bar and the My Jobs page read); `lib/utils/dpdp-consent.ts`; `types/dashboard.ts`; `types/consent.ts` (only `isExternalConsentMode`); `components/home/{home-promo,promo-carousel,promo-hero,promo-artwork,value-grid,draft-application-alert}.tsx`; `components/shared/empty-state.tsx`; the parts of `components/portal/portal-navigation.tsx` and `components/portal/survey-offer-navigation.tsx` that link to or refresh the dashboard.
 - Out: the auth context and the portal layout that wraps the page (SPEC-CAND-01). The Frappe client, the proxy and the backend method list (SPEC-CAND-02). The offer pages and the consent pages that the consent card links to, and `lib/hooks/useJobOffer.ts`, `lib/services/jobOffer.ts`, `lib/hooks/useHomeContent.ts`, `lib/services/home.ts`, `lib/hooks/useUser.ts` (read here only through the calls the snapshot makes; their own rules are in SPEC-CAND-07 or SPEC-CAND-01). The onboarding wizard the snapshot's Complete your onboarding link opens (SPEC-CAND-05 and SPEC-CAND-06). `components/shared/circular-progress.tsx` (SPEC-CAND-06). The My Jobs page that also reads the applied-jobs hook. The public home page that also renders `HomePromo` (`app/(public)/page.tsx:39`).
 - Extension points: a new dashboard region is a new branch in the `dashboardRegion` expression (`app/(portal)/dashboard/page.tsx:152-225`); a new payload field is a new member of `DashboardData` (`types/dashboard.ts:38-57`).
 
@@ -113,6 +113,19 @@ The order of the page's region choice, as coded:
 - A8.6: The user menu always shows the signed-in name, e-mail and lifecycle badge and a Sign Out item (`components/portal/portal-navigation.tsx:352-372,411-417`); the Profile link and the theme toggle are inside the `!disableUserDropdown` branch and are left out when that prop is true (`components/portal/portal-navigation.tsx:376-408`). Sign Out calls `auth.signOut` then assigns `/login` (`components/portal/portal-navigation.tsx:164-171`). [CAND-04-A8.4C] [CAND-04-A8.4D] [CAND-04-A8.4E]
 - A8.7: `SurveyOfferNavigation` is `PortalNavigation` with `hideNavLinks` true (`components/portal/survey-offer-navigation.tsx:5-7`). [CAND-04-A8.5A]
 
+
+### A9: Home alert for an application waiting in Draft (OPS-1110)
+
+Added after `Described at` (OPS-1110, 29 Nov 2026). `components/home/draft-application-alert.tsx` does not exist at the `Described at` commit, so it is cited by name without line numbers; the checker reads line citations at that commit. The other citations in this section point to files that exist there; their line numbers are those of the current working tree.
+
+- A9.1: When the onboarding dashboard is gated off, `HomeShell` shows `DraftApplicationAlert` for the signed-in candidate between the welcome text and the promo block. It gets the e-mail `user.email`, else `user.user_metadata.email`, else an empty string (`app/(portal)/dashboard/page.tsx:155-178,196-202`). [CAND-04-A9.7A] The onboarding dashboard (gate open) does not show it.
+- A9.2: The alert reads the drafts through `useGetAllDrafts` with the e-mail, or with an empty string when `SAVED_AND_DRAFTS_ENABLED` is false or the candidate has no e-mail; an empty string disables the request, so the alert asks for nothing and shows nothing (`components/home/draft-application-alert.tsx`, `lib/hooks/useJobOpening.ts:64-71`). [CAND-04-A9.1C]
+- A9.3: The alert renders nothing while the drafts load, when the request fails, when the reply has no list, and when the list is empty. A failed load shows no error text on Home (`components/home/draft-application-alert.tsx`). [CAND-04-A9.1A] [CAND-04-A9.1B] [CAND-04-A9.6A]
+- A9.4: One draft with a usable Job Opening: the alert says "You have an application waiting to be completed.", names the job (`job_title`, else the opening id) and shows the button "Continue application", a link to `applyJobPath(opening)` (`/open-jobs/<encoded opening>/apply-job`), so the candidate continues the same draft (`components/home/draft-application-alert.tsx`). [CAND-04-A9.2A] [CAND-04-A9.2B]
+- A9.5: A Job Opening is usable when it is a string that is not blank and is not the text "null" or "undefined". One draft with no usable opening (the draft made from an e-mail, OPS-1098) gets the same message with no job name and the button "View drafts", a link to `/my-jobs?tab=drafts`; no link is built from an empty or null opening (`components/home/draft-application-alert.tsx`). [CAND-04-A9.3A]
+- A9.6: Two or more drafts: the alert says "You have N applications waiting to be completed." and the button "View drafts" links to `/my-jobs?tab=drafts` (`components/home/draft-application-alert.tsx`). [CAND-04-A9.4A]
+- A9.7: The alert is an `Alert` (role `alert`); its button is an anchor, so it is in the tab order and works from the keyboard (`components/home/draft-application-alert.tsx`, `components/ui/alert.tsx:25-32`). [CAND-04-A9.5A]
+- A9.8: My Jobs opens on Draft Applications when the address has `?tab=drafts` and drafts are enabled; a later click on a tab wins. That rule is TAB-9 in `docs/spec/features/my-jobs-default-tab.md`, not a case here (`app/(portal)/my-jobs/page.tsx:94-98`).
 
 ## 4. Data and permissions
 
@@ -1781,4 +1794,130 @@ Every case is `Evidence: UNVERIFIED`. Cases of kind `mapped` use a test that exi
 - Test: mapped: `tests/components/survey-offer-navigation.test.tsx::renders PortalNavigation with hideNavLinks=true`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: The auth, flag, theme and branding hooks are mocked; no real HTTP or Frappe backend. `PortalNavigation` is mocked; only the prop is read.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9"></a>
+### CAND-04-A9: Home alert for an application waiting in Draft
+
+| Case | What the assertions check | Test |
+|---|---|---|
+| [CAND-04-A9.1A](04-dashboard.md#cand-04-a9-1a) | No draft shows nothing. | [`shows nothing when the candidate has no draft`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.1B](04-dashboard.md#cand-04-a9-1b) | Loading and failed loads show nothing. | [`shows nothing while the drafts load, and nothing when the request fails`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.1C](04-dashboard.md#cand-04-a9-1c) | Empty e-mail or flag off: no request, nothing shown. | [`asks for no drafts and shows nothing with no e-mail or with drafts switched off`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.2A](04-dashboard.md#cand-04-a9-2a) | One draft with an opening: job name and apply link. | [`names the job and links to its apply page for one draft with an opening`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.2B](04-dashboard.md#cand-04-a9-2b) | Encoded link; the id stands in for a missing title. | [`encodes the opening id in the link and falls back to the id when the draft has no title`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.3A](04-dashboard.md#cand-04-a9-3a) | No usable opening: link to the Draft Applications tab. | [`opens Draft Applications, not a job link, for one draft with no usable opening`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.4A](04-dashboard.md#cand-04-a9-4a) | Several drafts: count and tab link. | [`says how many and opens Draft Applications for several drafts`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.5A](04-dashboard.md#cand-04-a9-5a) | Role alert; button is the first tab stop. | [`is an alert whose button can be reached and used with the keyboard`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.6A](04-dashboard.md#cand-04-a9-6a) | A reply with no list shows nothing. | [`shows nothing when the reply has no list of drafts`](../../../tests/components/draft-application-alert.test.tsx) |
+| [CAND-04-A9.7A](04-dashboard.md#cand-04-a9-7a) | Home places the alert between welcome and promo. | [`flag off: the draft alert gets the candidate e-mail and sits under the welcome text, above the promo`](../../../tests/app/%28portal%29/dashboard/page-milestone1.test.tsx) |
+
+<a id="cand-04-a9-1a"></a>
+#### CAND-04-A9.1A: No draft shows nothing
+
+- Precondition: The drafts reply is an empty list.
+- Action: Render `DraftApplicationAlert` with an e-mail.
+- Expected result: Nothing renders: no alert and no button `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::shows nothing when the candidate has no draft`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked; no real HTTP or Frappe backend.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-1b"></a>
+#### CAND-04-A9.1B: Nothing while loading or after a failed load
+
+- Precondition: The drafts query is loading, or has failed.
+- Action: Render `DraftApplicationAlert` with an e-mail.
+- Expected result: Nothing renders in either state; no error text shows `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::shows nothing while the drafts load, and nothing when the request fails`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked; no real HTTP or Frappe backend. The query state is set by the mock; the hook's `retry: false` is not exercised.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-1c"></a>
+#### CAND-04-A9.1C: No e-mail or drafts switched off asks for nothing
+
+- Precondition: The e-mail is empty, or `SAVED_AND_DRAFTS_ENABLED` is false and the e-mail is set.
+- Action: Render `DraftApplicationAlert`.
+- Expected result: `useGetAllDrafts` is called with an empty string and nothing renders `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::asks for no drafts and shows nothing with no e-mail or with drafts switched off`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked, so that an empty string disables the request (`lib/hooks/useJobOpening.ts:68`) is read from the code, not run here. In the flag-off half the mock still returns a draft; only the argument is asserted.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-2a"></a>
+#### CAND-04-A9.2A: One draft with an opening: name and apply link
+
+- Precondition: One draft with `job_opening` QA-INTERN and `job_title` QA Intern.
+- Action: Render `DraftApplicationAlert` with an e-mail.
+- Expected result: An alert says You have an application waiting to be completed., names QA Intern, and the link Continue application points to /open-jobs/QA-INTERN/apply-job `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::names the job and links to its apply page for one draft with an opening`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked. That the apply page continues the same draft is the apply page's rule, not asserted here. `next/link` is not mocked; the test reads the rendered `href`.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-2b"></a>
+#### CAND-04-A9.2B: The opening id is encoded; the id is the name without a title
+
+- Precondition: One draft with `job_opening` ERPNext Consultant/Pune?x#y and no `job_title`.
+- Action: Render `DraftApplicationAlert` with an e-mail.
+- Expected result: The id is shown as the job name and the link is /open-jobs/ERPNext%20Consultant%2FPune%3Fx%23y/apply-job `components/home/draft-application-alert.tsx`, `applyJobPath` in `lib/careers/job-route.ts`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::encodes the opening id in the link and falls back to the id when the draft has no title`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-3a"></a>
+#### CAND-04-A9.3A: One draft with no usable opening opens Draft Applications
+
+- Precondition: One draft whose `job_opening` is null, an empty string, blank text, the text null, or missing; it has a `job_title` that must not show.
+- Action: Render `DraftApplicationAlert` with an e-mail, once for each value.
+- Expected result: The button View drafts links to /my-jobs?tab=drafts; the link has no null, undefined or open-jobs in it and the job title is not shown `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::opens Draft Applications, not a job link, for one draft with no usable opening`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked. That My Jobs then shows Choose a job is the My Jobs page rule (OPS-1098), not asserted here.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-4a"></a>
+#### CAND-04-A9.4A: Several drafts: count and Draft Applications link
+
+- Precondition: Three drafts, one of them with an opening.
+- Action: Render `DraftApplicationAlert` with an e-mail.
+- Expected result: The alert says You have 3 applications waiting to be completed., no job name shows, and View drafts links to /my-jobs?tab=drafts `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::says how many and opens Draft Applications for several drafts`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-5a"></a>
+#### CAND-04-A9.5A: The alert is an alert and its button works from the keyboard
+
+- Precondition: One draft with an opening.
+- Action: Render `DraftApplicationAlert`, then press Tab once.
+- Expected result: An element with role alert exists and the Continue application link has focus `components/home/draft-application-alert.tsx`, `components/ui/alert.tsx:25-32`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::is an alert whose button can be reached and used with the keyboard`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Does not press Enter and does not check colour contrast or screen-reader output; only the role and the first tab stop.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-6a"></a>
+#### CAND-04-A9.6A: A reply without a list shows nothing
+
+- Precondition: The drafts reply has `data` null.
+- Action: Render `DraftApplicationAlert` with an e-mail.
+- Expected result: Nothing renders `components/home/draft-application-alert.tsx`
+- Test: characterization: `tests/components/draft-application-alert.test.tsx::shows nothing when the reply has no list of drafts`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `useGetAllDrafts` is mocked.
+- Evidence: UNVERIFIED
+
+<a id="cand-04-a9-7a"></a>
+#### CAND-04-A9.7A: Home shows the alert under the welcome text and above the promo
+
+- Precondition: The onboarding dashboard is gated off; the user has an e-mail and a profile name.
+- Action: Render `DashboardPage`.
+- Expected result: The alert component receives the user's e-mail and sits after the welcome text and before the promo block `app/(portal)/dashboard/page.tsx:155-178,196-202`
+- Test: characterization: `tests/app/(portal)/dashboard/page-milestone1.test.tsx::flag off: the draft alert gets the candidate e-mail and sits under the welcome text, above the promo`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The alert, the promo and the dashboard hook are mocked; the order is read from the document order. Whether the gate open shows the alert is not asserted (it does not, A9.1).
 - Evidence: UNVERIFIED

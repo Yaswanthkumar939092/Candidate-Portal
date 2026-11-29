@@ -9,7 +9,11 @@ import { useGetSavedJobs, useToggleSavedJob } from "@/lib/hooks/useSavedJobs"
 
 // OPS-1107: My Jobs opens on Draft Applications when there are no applied jobs but at least one draft.
 // The criteria (TAB-1 to TAB-8) are in docs/spec/features/my-jobs-default-tab.md.
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }) }))
+const search = vi.hoisted(() => ({ value: "" }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(search.value),
+}))
 vi.mock("@/lib/contexts/auth-context", () => ({ useAuth: vi.fn() }))
 vi.mock("@/lib/hooks/useApplicantStatus", () => ({ useApplicantStatus: vi.fn() }))
 vi.mock("@/lib/hooks/useJobOpening", () => ({
@@ -55,6 +59,7 @@ function setup(opts: Setup) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  search.value = ""
   vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@example.invalid" } } as any)
   vi.mocked(useDeleteDraftJobApplicant).mockReturnValue({ mutate: vi.fn(), isPending: false } as any)
   vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any)
@@ -159,5 +164,36 @@ describe("My Jobs default tab (OPS-1107)", () => {
     setup({ draftsFailed: true })
     render(<MyJobsPage />)
     expect(screen.getByText("No Applications Yet")).toBeInTheDocument()
+  })
+
+  // Criterion: TAB-9 (docs/spec/features/my-jobs-default-tab.md#tab-9)
+  it("opens on Draft Applications for ?tab=drafts even when there is an application", () => {
+    search.value = "tab=drafts"
+    setup({ applications: [APPLICATION], drafts: [DRAFT] })
+    render(<MyJobsPage />)
+    expect(screen.getByText("QA Intern")).toBeInTheDocument()
+    expect(screen.queryByText("Applied jobs timeline")).toBeNull()
+  })
+
+  // Criterion: TAB-9 (docs/spec/features/my-jobs-default-tab.md#tab-9)
+  it("opens on Draft Applications for ?tab=drafts while the lists are still loading", () => {
+    search.value = "tab=drafts"
+    setup({ drafts: [DRAFT], applicantLoading: true, draftsLoading: true })
+    render(<MyJobsPage />)
+    expect(screen.getByText("Loading draft applications...")).toBeInTheDocument()
+  })
+
+  // Criterion: TAB-9 (docs/spec/features/my-jobs-default-tab.md#tab-9)
+  it("lets a click beat ?tab=drafts, and ignores any other tab value", async () => {
+    search.value = "tab=drafts"
+    setup({ applications: [APPLICATION], drafts: [DRAFT] })
+    const { unmount } = render(<MyJobsPage />)
+    await userEvent.click(screen.getByRole("button", { name: /Applied Jobs/ }))
+    expect(screen.getByText("Applied jobs timeline")).toBeInTheDocument()
+    unmount()
+    search.value = "tab=saved"
+    render(<MyJobsPage />)
+    expect(screen.getByText("Applied jobs timeline")).toBeInTheDocument()
+    expect(screen.queryByText("QA Intern")).toBeNull()
   })
 })

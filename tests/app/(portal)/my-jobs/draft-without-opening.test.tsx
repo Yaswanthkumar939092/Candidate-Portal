@@ -10,7 +10,10 @@ import { useGetSavedJobs, useToggleSavedJob } from "@/lib/hooks/useSavedJobs"
 // A draft made from an email to the hiring address has no Job Opening (OPS-1098): Resume Application used to
 // go to /open-jobs/null/apply-job. The candidate now chooses a job first.
 const push = vi.fn()
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }) }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}))
 vi.mock("@/lib/contexts/auth-context", () => ({ useAuth: vi.fn() }))
 vi.mock("@/lib/hooks/useApplicantStatus", () => ({ useApplicantStatus: vi.fn() }))
 vi.mock("@/lib/hooks/useJobOpening", () => ({

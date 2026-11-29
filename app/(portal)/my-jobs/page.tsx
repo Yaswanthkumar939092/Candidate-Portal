@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import {
   ChevronRight,
   Trash2,
@@ -30,12 +30,21 @@ import { toast } from "sonner";
 import { SAVED_AND_DRAFTS_ENABLED } from "@/lib/careers/milestone";
 import { applyJobPath } from "@/lib/careers/job-route";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChooseJobDialog } from "@/components/jobs/choose-job-dialog";
 
 // Mock data for draft applications removed in favor of real API
 
+// useSearchParams needs a Suspense boundary for the build to prerender the page shell.
 export default function MyJobsPage() {
+  return (
+    <Suspense fallback={null}>
+      <MyJobsContent />
+    </Suspense>
+  );
+}
+
+function MyJobsContent() {
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
   const { data: response, isLoading, error } = useApplicantStatus(userEmail);
@@ -47,6 +56,7 @@ export default function MyJobsPage() {
   const { mutate: deleteDraft, isPending: isDeletingDraft } =
     useDeleteDraftJobApplicant();
   const router = useRouter();
+  const searchParams = useSearchParams();
   // A draft made from an email has no Job Opening: the candidate chooses one before resuming it.
   const [choosingJob, setChoosingJob] = useState(false);
 
@@ -81,7 +91,11 @@ export default function MyJobsPage() {
     !isLoading && !error && !isLoadingDrafts && appliedCount === 0 && draftCount > 0
       ? "drafts"
       : "applied";
-  const activeTab = pickedTab ?? defaultTab;
+  // A link such as Home's "application waiting" alert opens the page with ?tab=drafts (OPS-1110, TAB-9).
+  // It counts as a choice made before the page loaded, so it beats the default but not a later click.
+  const requestedTab: "drafts" | null =
+    SAVED_AND_DRAFTS_ENABLED && searchParams?.get("tab") === "drafts" ? "drafts" : null;
+  const activeTab = pickedTab ?? requestedTab ?? defaultTab;
   const setActiveTab = setPickedTab;
 
   const handleDeleteDraft = (jobId: string) => {
