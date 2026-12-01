@@ -37,10 +37,11 @@ const mockTakePendingResume = vi.fn();
 vi.mock("@/lib/careers/pending-resume", () => ({
   takePendingResume: (...args: unknown[]) => mockTakePendingResume(...args),
 }));
-vi.mock("@/components/jobs/smart-career-match", () => ({
-  SmartCareerMatch: ({ initialFile }: { initialFile?: File | null }) => (
-    <div data-testid="smart-career-match">{initialFile ? initialFile.name : "no file"}</div>
-  ),
+const mockMatchConfig = vi.fn();
+const mockMatchMutate = vi.fn();
+vi.mock("@/lib/hooks/useResumeMatch", () => ({
+  useResumeMatchConfig: () => ({ data: mockMatchConfig() }),
+  useMatchResume: () => ({ mutate: mockMatchMutate, isPending: false }),
 }));
 
 vi.mock("sonner", () => ({
@@ -55,6 +56,7 @@ describe("OpenJobsPage - Saved Jobs", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockMatchConfig.mockReturnValue({ enabled: false });
 
     vi.mocked(useAuth).mockReturnValue({
       user: { email: "candidate@test.com" },
@@ -99,10 +101,6 @@ describe("OpenJobsPage - Saved Jobs", () => {
   it("renders open jobs list with correct bookmark status", async () => {
     render(<OpenJobsPage />);
 
-    // Go to "View All" tab
-    const viewAllTab = screen.getByRole("button", { name: "View All" });
-    fireEvent.click(viewAllTab);
-
     expect(screen.getByText("Developer Job")).toBeInTheDocument();
     
     // Check if the bookmark button is rendered as "Remove bookmark" because HR-OPN-1 is bookmarked
@@ -111,10 +109,6 @@ describe("OpenJobsPage - Saved Jobs", () => {
 
   it("calls toggle mutation on bookmark button click", async () => {
     render(<OpenJobsPage />);
-
-    // Go to "View All" tab
-    const viewAllTab = screen.getByRole("button", { name: "View All" });
-    fireEvent.click(viewAllTab);
 
     const bookmarkBtn = screen.getByRole("button", { name: "Remove bookmark" });
     fireEvent.click(bookmarkBtn);
@@ -129,6 +123,7 @@ describe("OpenJobsPage - Saved Jobs", () => {
 describe("OpenJobsPage - shared job link", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockMatchConfig.mockReturnValue({ enabled: false });
     vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
     vi.mocked(useJobOpening).mockReturnValue({
@@ -162,7 +157,125 @@ describe("OpenJobsPage - shared job link", () => {
 });
 
 
-describe("OpenJobsPage - smart-match flag and the parked resume (OPS-1018)", () => {
+const ROW = (name: string, title: string, percentage: number, show = true) => ({
+  name,
+  job_title: title,
+  designation: title,
+  department: "Technology",
+  location: "Pune",
+  employment_type: "Full-time",
+  company: "Test Corp",
+  applied: false,
+  match: { percentage, scored: true, show, matched_skills: ["Python"], missing_skills: ["Go"] },
+});
+
+describe("OpenJobsPage - resume match (PWHR-3056)", () => {
+  const config = { enabled: true, accepted_extensions: ["pdf", "docx"], max_mb: 5, min_percent: 0 };
+  const cv = () => new File(["%PDF-1.4 x"], "cv.pdf", { type: "application/pdf" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMatchConfig.mockReturnValue(config);
+    mockTakePendingResume.mockResolvedValue(null);
+    vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
+    vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
+    vi.mocked(useGetSavedJobs).mockReturnValue({ data: { saved_job_openings: [] }, isLoading: false } as any);
+    vi.mocked(useJobOpening).mockReturnValue({
+      data: {
+        columns: [],
+        openings: [{ name: "HR-OPN-1", job_title: "Plain Order Job", company: "Test Corp", location: "Pune", status: "Open" }],
+      },
+    } as any);
+  });
+
+  afterEach(() => window.history.pushState({}, "", "/"));
+
+  const succeedWith = (rows: ReturnType<typeof ROW>[], missing: string[] = []) =>
+    mockMatchMutate.mockImplementation((_file: File, opts: { onSuccess: (r: unknown) => void }) =>
+      opts.onSuccess({ openings: rows, missing, total: rows.length }),
+    );
+
+  it("shows no resume drop and no percentages while resume matching is off", () => {
+    mockMatchConfig.mockReturnValue({ enabled: false });
+    render(<OpenJobsPage />);
+    expect(screen.queryByTestId("match-resume-input")).not.toBeInTheDocument();
+    expect(screen.getByText("Plain Order Job")).toBeInTheDocument();
+  });
+
+  it("lists the jobs in the server's match order with a percentage on each card after a resume is dropped", async () => {
+    succeedWith([ROW("A", "Best Fit", 80), ROW("B", "Middle Fit", 40), ROW("C", "Other Fit", 40)]);
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+
+    await screen.findByText("Best Fit");
+    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(titles).toEqual(["Best Fit", "Middle Fit", "Other Fit"]);
+    expect(screen.getByText("80%")).toBeInTheDocument();
+    expect(screen.getAllByText("40%")).toHaveLength(2);
+    expect(screen.queryByText("Plain Order Job")).not.toBeInTheDocument();
+    expect(mockMatchMutate).toHaveBeenCalledWith(expect.any(File), expect.anything());
+  });
+
+  it("withholds a percentage the server marks as under the minimum but keeps the job's place", async () => {
+    succeedWith([ROW("A", "Best Fit", 80), ROW("B", "Weak Fit", 5, false)]);
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+
+    await screen.findByText("Weak Fit");
+    expect(screen.getByText("80%")).toBeInTheDocument();
+    expect(screen.queryByText("5%")).not.toBeInTheDocument();
+  });
+
+  it("narrows the ranked list with the search box without changing the order", async () => {
+    succeedWith([ROW("A", "Backend Engineer", 80), ROW("B", "Sales Lead", 70), ROW("C", "Data Engineer", 60)]);
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+    await screen.findByText("Backend Engineer");
+
+    fireEvent.change(screen.getByPlaceholderText(/Search by job title/), { target: { value: "engineer" } });
+    await waitFor(() => expect(screen.queryByText("Sales Lead")).not.toBeInTheDocument());
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Backend Engineer", "Data Engineer"]);
+  });
+
+  it("clearing the resume restores the default list and hides the percentages", async () => {
+    succeedWith([ROW("A", "Best Fit", 80)]);
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+    await screen.findByText("80%");
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear resume/ }));
+    expect(await screen.findByText("Plain Order Job")).toBeInTheDocument();
+    expect(screen.queryByText("80%")).not.toBeInTheDocument();
+    expect(screen.queryByText("Best Fit")).not.toBeInTheDocument();
+  });
+
+  it("tells the candidate which fields could not be read from the resume", async () => {
+    succeedWith([ROW("A", "Best Fit", 20)], ["skills", "experience"]);
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+    expect(await screen.findByText(/could not read your skills, experience/)).toBeInTheDocument();
+  });
+
+  it("shows the server's message and keeps the default list when the resume cannot be read", async () => {
+    mockMatchMutate.mockImplementation((_file: File, opts: { onError: (e: Error) => void }) =>
+      opts.onError(new Error("No readable text was found in the resume.")),
+    );
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("No readable text was found in the resume.");
+    expect(screen.getByText("Plain Order Job")).toBeInTheDocument();
+  });
+
+  it("refuses a file type the server does not accept without calling the server", () => {
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [new File(["x"], "cv.exe")] } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Upload a PDF, DOCX file.");
+    expect(mockMatchMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("OpenJobsPage - resume parked on the public page (OPS-1018)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockTakePendingResume.mockResolvedValue(new File(["cv"], "cv.pdf", { type: "application/pdf" }));
@@ -172,37 +285,35 @@ describe("OpenJobsPage - smart-match flag and the parked resume (OPS-1018)", () 
     vi.mocked(useJobOpening).mockReturnValue({ data: { columns: [], openings: [] } } as any);
   });
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    window.history.pushState({}, "", "/");
-  });
+  afterEach(() => window.history.pushState({}, "", "/"));
 
   // Spec: CAND-01-A1.5D (docs/spec/clauses/01-overview-routing-and-session.md#cand-01-a1-5d)
-  it("drops a resume parked for ?tab=smart-match while the flag is off, and shows no Smart Career Match tab", async () => {
+  it("takes a resume parked for ?tab=smart-match out of storage and does not match it while resume matching is off", async () => {
+    mockMatchConfig.mockReturnValue({ enabled: false });
     window.history.pushState({}, "", "/open-jobs?tab=smart-match");
     render(<OpenJobsPage />);
 
     await waitFor(() => expect(mockTakePendingResume).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole("button", { name: "Smart Career Match" })).not.toBeInTheDocument();
-    expect(screen.queryByTestId("smart-career-match")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View All" })).toBeInTheDocument();
+    expect(mockMatchMutate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("match-resume-input")).not.toBeInTheDocument();
   });
 
-  it("does not touch the parked resume on a plain visit while the flag is off", async () => {
+  it("does not touch the parked resume on a plain visit", async () => {
+    mockMatchConfig.mockReturnValue({ enabled: true, accepted_extensions: ["pdf"], max_mb: 5 });
     window.history.pushState({}, "", "/open-jobs");
     render(<OpenJobsPage />);
 
-    expect(await screen.findByRole("button", { name: "View All" })).toBeInTheDocument();
+    expect(await screen.findByTestId("match-resume-input")).toBeInTheDocument();
     expect(mockTakePendingResume).not.toHaveBeenCalled();
   });
 
-  it("opens Smart Career Match with the parked resume when the flag is on", async () => {
-    vi.stubEnv("NEXT_PUBLIC_ENABLE_SMART_MATCH", "true");
+  it("matches the parked resume once when resume matching is on", async () => {
+    mockMatchConfig.mockReturnValue({ enabled: true, accepted_extensions: ["pdf"], max_mb: 5 });
     window.history.pushState({}, "", "/open-jobs?tab=smart-match");
     render(<OpenJobsPage />);
 
-    expect(await screen.findByText("cv.pdf")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Smart Career Match" })).toBeInTheDocument();
+    await waitFor(() => expect(mockMatchMutate).toHaveBeenCalledTimes(1));
+    expect((mockMatchMutate.mock.calls[0][0] as File).name).toBe("cv.pdf");
     expect(mockTakePendingResume).toHaveBeenCalledTimes(1);
   });
 });

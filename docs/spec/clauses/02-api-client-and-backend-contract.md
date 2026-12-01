@@ -16,7 +16,7 @@ How a browser call travels. Browser code builds a URL from `frappeApiBase()`, wh
 
 Two clients exist. `FrappeAPI` (`lib/frappe-api.ts:28-198`) is for method calls, resources, blobs and uploads. `frappeMethod` in `lib/auth.ts:115-140` is a second, private client used only for the sign-in methods and described in SPEC-CAND-03. A third shape appears in `lib/services/direct-applicant-form.ts:13-31` and `lib/services/ctc-proposal.ts:11-26`, which call `fetch` directly for the token-link pages.
 
-Server routes. `/api/health` answers process health only (`app/api/health/route.ts:3-8`). `/api/candidate-feature-flags`, `/api/public/branding` and `/api/public/openings` call Frappe with an API key and secret held in server environment (`app/api/candidate-feature-flags/route.ts:10`, `app/api/public/branding/route.ts:15-26`, `app/api/public/openings/route.ts:14-21`). `/api/parse-resume` extracts text from an uploaded PDF in the portal process (`app/api/parse-resume/route.ts:4-32`).
+Server routes. `/api/health` answers process health only (`app/api/health/route.ts:3-8`). `/api/candidate-feature-flags`, `/api/public/branding` and `/api/public/openings` call Frappe with an API key and secret held in server environment (`app/api/candidate-feature-flags/route.ts:10`, `app/api/public/branding/route.ts:15-26`, `app/api/public/openings/route.ts:14-21`). `/api/parse-resume` extracted text from an uploaded PDF in the portal process (`app/api/parse-resume/route.ts:4-32`); PWHR-3056 removed it, and the resume is now read by `recruitment.api.resume_match.match_resume` on the Frappe side.
 
 Backend methods the front end calls (grouped by hand from a script that listed every string literal starting `recruitment.`, plus `frappe.client.get_meta` and `upload_file`, in `app/`, `lib/` and `components/` at `Described at`, leaving out the four legacy service files named in G5). HTTP verb is the `FrappeAPI` method used, or the `fetch` options where the call is direct.
 
@@ -65,7 +65,7 @@ Callers of these methods are specced in PWHR-1366 (onboarding, dashboard, jobs, 
 
 ## 2. Boundaries
 
-- In: `lib/frappe-base.ts`, `lib/frappe-error.ts`, `lib/frappe-api.ts`, `app/backend/[...path]/route.ts`, `app/api/health/route.ts`, `app/api/candidate-feature-flags/route.ts`, `app/api/public/branding/route.ts`, `app/api/public/openings/route.ts`, `app/api/parse-resume/route.ts`, `lib/server/feature-flags.ts`, `lib/services/feature-flags.ts`, `lib/contexts/feature-flags.tsx`, `lib/hooks/useCandidateFeatureFlags.ts`, `lib/services/candidate-branding.ts`, `lib/services/auth-page-content.ts`, `lib/services/uploadProofFile.ts`, `next.config.ts`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/pr-checks.yml`.
+- In: `lib/frappe-base.ts`, `lib/frappe-error.ts`, `lib/frappe-api.ts`, `app/backend/[...path]/route.ts`, `app/api/health/route.ts`, `app/api/candidate-feature-flags/route.ts`, `app/api/public/branding/route.ts`, `app/api/public/openings/route.ts`, `lib/server/feature-flags.ts`, `lib/services/feature-flags.ts`, `lib/contexts/feature-flags.tsx`, `lib/hooks/useCandidateFeatureFlags.ts`, `lib/services/candidate-branding.ts`, `lib/services/auth-page-content.ts`, `lib/services/uploadProofFile.ts`, `next.config.ts`, `Dockerfile`, `docker-compose.yml`, `.github/workflows/pr-checks.yml`.
 - Out: `lib/auth.ts` (SPEC-CAND-03); pages and hooks that call the services (SPEC-CAND-01 for the session, PWHR-1366 for the rest). `lib/careers/openings.ts` is used by the openings route and is read only as far as the route calls it.
 - Legacy, read for the importer scan only: `lib/supabase*.ts`, `lib/middleware/*`, `lib/api-utils.ts`, `lib/utils/{api,response,errors}.ts`, `lib/services/{sso,sync,email,onboarding,employee-detection,frappe-env}.ts` (G5).
 - Extension points: a new backend call is a new `FrappeAPI.get` or `.post` with a method name; there is no registry. A new server route is a new `route.ts` under `app/api`.
@@ -92,8 +92,8 @@ Callers of these methods are specced in PWHR-1366 (onboarding, dashboard, jobs, 
 - A2.4: `GET /api/public/branding` returns `{ branding }` from `get_website_branding` with `Cache-Control: public, s-maxage=300, stale-while-revalidate=600`, and returns `{ branding: {} }` with status 200 and no cache header when credentials are missing, the reply is not OK or the call throws (`app/api/public/branding/route.ts:9-41`). [CAND-02-A2.3A]
 - A2.5: `GET /api/public/openings` reads `Job Opening` filtered to `status = Open`, ordered `posted_on desc`, 500 rows, with the whitelisted fields, and `Employment Type` with `limit_page_length` 0, in parallel, both with the API key header; it returns `{ openings }` normalised by `listLiveOpenings` with `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` (`app/api/public/openings/route.ts:21-58`). [CAND-02-A2.4A]
 - A2.6: The openings route answers 500 `{ error: "Frappe API credentials are not configured" }` without credentials and 502 `{ error: "Failed to fetch open jobs" }` when the openings read is not OK or anything throws; a failed `Employment Type` read is ignored and the raw type name is used (`app/api/public/openings/route.ts:17-19,42-44,47-52,59-61`). [CAND-02-A2.4B]
-- A2.7: `POST /api/parse-resume` reads `formData`, answers 400 `{ error: "Invalid file" }` when `file` is missing or not a `File`, otherwise runs `pdf-parse` on the bytes and returns `{ text }`; it has no session check, no size limit and no content-type check (`app/api/parse-resume/route.ts:6-23`). [CAND-02-A2.5A]
-- A2.8: A parser or form-data error answers 500 with `{ error: <error.message> }` and logs the error (`app/api/parse-resume/route.ts:25-31`). [CAND-02-A2.5B]
+- A2.7: (removed, PWHR-3056) `POST /api/parse-resume` no longer exists. Cases CAND-02-A2.5A and CAND-02-A2.5B are retired (see test-traceability.md).
+- A2.8: (removed, PWHR-3056) see A2.7.
 
 ### A3: The /backend proxy
 
@@ -194,7 +194,6 @@ Reject) must still be reachable in both.
 - `getBlob` and the proxy cope with non-JSON bodies; `FrappeAPI.get` does not: a 200 reply that is not JSON makes `res.json()` throw a `SyntaxError` (`lib/frappe-api.ts:71`). [INFERENCE: `Response.json` behaviour not run here]
 - The proxy turns any upstream network failure into one fixed 502 body; the cause is not logged (`app/backend/[...path]/route.ts:120-122`).
 - The branding, flags and openings routes hide upstream status from the browser: branding and flags degrade to empty or 500, openings to 502 (`app/api/public/branding/route.ts:30,38-39`, `lib/server/feature-flags.ts:40,46-47`, `app/api/public/openings/route.ts:42-44,59-61`).
-- `app/api/parse-resume/route.ts` returns the internal error message of the parser to the caller (`app/api/parse-resume/route.ts:28-31`).
 
 ## 6. Configuration
 
@@ -223,7 +222,6 @@ None. No scheduler, no server hooks, no patches. The container health check is t
 ## 8. Static security and performance observations
 
 - Security: the `/backend` proxy has no allowlist, forwards the visitor's cookie and all methods, and rewrites `Host`, so any Frappe whitelisted method or `/api/resource` path is reachable from the portal origin (`app/backend/[...path]/route.ts:82-144`). The branch `deploy/hybrowbase-candidate-20261025` replaces it with an allowlist. Issue: PWHR-1510.
-- Security: `/api/parse-resume` is unauthenticated and uncapped, and returns parser error text (`app/api/parse-resume/route.ts:4-32`). Issue: PWHR-1511.
 - Security: three routes hold one shared API key and secret and answer any caller; the openings route can read `Job Opening` for anyone, filtered to the whitelisted fields (`app/api/public/openings/route.ts:21,31`). Whether the key's permission is limited to those reads was not checked here.
 - Security: the proxy sets no response header of its own and passes upstream `Set-Cookie` through (`app/backend/[...path]/route.ts:124-135`).
 - Security: `FRAPPE_WEBHOOK_SECRET` and Supabase service-role variables are injected into the runtime container although no live source reads them (`docker-compose.yml:24,30`). Issue: PWHR-1515.
@@ -231,7 +229,6 @@ None. No scheduler, no server hooks, no patches. The container health check is t
 - Security: no secret value appears in any file read for this clause; secret scan with a script over tracked files at `Described at` found one placeholder `password` literal in `agents/backend-agent.md:1816` (documentation, not a credential). [script result; not a full secret audit]
 - Performance: the server-side flag read fetches the whole flag map with `cache: "no-store"` and no memo, `isServerFeatureEnabled` calls it again for one key, and the careers layout awaits it on each render; the client route returns the whole map with no `Cache-Control` of its own (`app/(public)/layout.tsx:8`, `lib/server/feature-flags.ts:33-39,51-54`, `app/api/candidate-feature-flags/route.ts:17-18`). Issue: PWHR-1761.
 - Performance: the openings route asks for 500 rows with `description` in the field list and reads Employment Type with `limit_page_length: "0"`, then drops closed rows in memory after the whole result is built; the upstream filter carries only the status (`app/api/public/openings/route.ts:32,34,38,46,56`, `lib/careers/openings.ts:4-23,51,67-70`). Edge cache is 60 seconds (`app/api/public/openings/route.ts:57`). What `limit_page_length: "0"` means to Frappe was not read. Issue: PWHR-1758. [INFERENCE]
-- Performance: `/api/parse-resume` reads the whole upload into memory with no size cap, extracts the PDF text inline in the handler and returns the full text untruncated (`app/api/parse-resume/route.ts:6,16-17,20,22-24`). Issue: PWHR-1759.
 - Performance: the proxy streams request and response bodies and does no buffering of its own; it sets no cache header and opts out of caching in three places, so identical concurrent calls each reach upstream (`app/backend/[...path]/route.ts:3,6,113-116,118,131`). Not filed: streaming with no buffer is the cheaper shape; recorded for the owner.
 - Performance: `FrappeAPI` dedups, caches, batches and retries nothing; `getresourceDocumentData` is the only method with a page length, defaulting to 20 (`lib/frappe-api.ts:28-29,57,154-155,176-177`). Not filed: this is the client's shape, and the call sites that override that default are PWHR-1774.
 - Performance: the inline `get_meta` fetch in `ChildTable` runs once per mounted table field, not per row, with no cache and no sharing between instances, and bypasses both the `/backend` prefix and `FrappeAPI`; the component has two render sites (`components/jobs/job-applicant/ChildTable.tsx:80-101,86-90`, `components/jobs/job-applicant/DynamicField.tsx:123,414`, `lib/frappe-base.ts:19`). Issue: PWHR-1760. [INFERENCE: whether `field.child_fields` changes identity per parent render, which would re-run the effect, was not traced]
@@ -239,7 +236,6 @@ None. No scheduler, no server hooks, no patches. The container health check is t
 ## 9. Known gaps / open questions
 
 - G1: `/backend` has no allowlist (A3.4). Issue: PWHR-1510.
-- G2: `/api/parse-resume` is open and returns error text (A2.7, A2.8). Issue: PWHR-1511.
 - G3: `fileUploadService.uploadFile` passes arguments in the wrong order (A1.9). Issue: PWHR-1513.
 - G4: The build ignores type and lint errors (section 6). Issue: PWHR-1514.
 - G5: Legacy modules are unreferenced by live code but still wired into the image build. A script found no importer outside the legacy set for `lib/supabase.ts`, `lib/supabase-admin.ts`, `lib/middleware/auth.ts` and `rate-limit.ts`, `lib/api-utils.ts`, `lib/utils/api.ts`, `lib/utils/response.ts`, `lib/utils/errors.ts`, `lib/services/sso.ts`, `sync.ts`, `email.ts`, `onboarding.ts`, `employee-detection.ts` and `frappe-env.ts`; tests for them exist under `tests/lib/` and are not mapped. Issue: PWHR-1515.
@@ -398,8 +394,6 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-02-A2.3A](02-api-client-and-backend-contract.md#cand-02-a2-3a) | Branding route payload, cache header and empty fallbacks. | [`returns the branding with a 300 s edge cache, and an empty object without credentials or on upstream failure`](../../../tests/spec/cand-02-routes.test.ts) |
 | [CAND-02-A2.4A](02-api-client-and-backend-contract.md#cand-02-a2-4a) | Openings route requests, normalised output and cache header. | [`reads Job Opening and Employment Type with the API key, filters Open, and returns normalised openings with a 60 s edge cache`](../../../tests/spec/cand-02-routes.test.ts) |
 | [CAND-02-A2.4B](02-api-client-and-backend-contract.md#cand-02-a2-4b) | Openings route status codes for missing credentials, upstream failure and a failed type lookup. | [`answers 500 without credentials and 502 when the openings read fails or throws, but tolerates a failed type lookup`](../../../tests/spec/cand-02-routes.test.ts) |
-| [CAND-02-A2.5A](02-api-client-and-backend-contract.md#cand-02-a2-5a) | The route runs the parser on a non-PDF with no checks and rejects a missing file part. | [`returns the extracted text for any uploaded file with no authentication, size or type check, and 400 when the file part is missing or not a file`](../../../tests/spec/cand-02-more.test.ts) |
-| [CAND-02-A2.5B](02-api-client-and-backend-contract.md#cand-02-a2-5b) | The parser's error message is returned to the caller. | [`answers 500 with the parser's own error message and logs the error`](../../../tests/spec/cand-02-more.test.ts) |
 
 <a id="cand-02-a2-1a"></a>
 #### CAND-02-A2.1A: Server feature flags
@@ -465,28 +459,6 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: characterization: `tests/spec/cand-02-routes.test.ts::answers 500 without credentials and 502 when the openings read fails or throws, but tolerates a failed type lookup`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: Services and routes are tested with `fetch`, the router or the services mocked; no real HTTP or Frappe backend.
-- Evidence: UNVERIFIED
-
-<a id="cand-02-a2-5a"></a>
-#### CAND-02-A2.5A: parse-resume accepts any file
-
-- Precondition: `pdf-parse` is mocked; the request is a stand-in with a form map holding a text file named `x.txt`, then no file, then a string.
-- Action: Call `POST` three times.
-- Expected result: The text file is passed as a buffer to the parser and `{ text }` returned with status 200; the other two give 400 `Invalid file` `app/api/parse-resume/route.ts:6-23`
-- Test: characterization: `tests/spec/cand-02-more.test.ts::returns the extracted text for any uploaded file with no authentication, size or type check, and 400 when the file part is missing or not a file`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: Services and routes are tested with `fetch`, the router or the services mocked; no real HTTP or Frappe backend. No real PDF is parsed. The request is a stand-in object, not a real multipart request. Pins a suspected defect, not endorsed. Issue: PWHR-1511.
-- Evidence: UNVERIFIED
-
-<a id="cand-02-a2-5b"></a>
-#### CAND-02-A2.5B: parse-resume error text
-
-- Precondition: `pdf-parse` rejects with `Error('internal parser detail')`.
-- Action: Call `POST` with a file.
-- Expected result: Status 500 and the body `{ error: 'internal parser detail' }`; the error is logged `app/api/parse-resume/route.ts:25-31`
-- Test: characterization: `tests/spec/cand-02-more.test.ts::answers 500 with the parser's own error message and logs the error`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: Services and routes are tested with `fetch`, the router or the services mocked; no real HTTP or Frappe backend. Pins a suspected defect, not endorsed. Issue: PWHR-1511.
 - Evidence: UNVERIFIED
 
 <a id="cand-02-a3"></a>

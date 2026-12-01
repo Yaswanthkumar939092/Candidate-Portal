@@ -87,6 +87,10 @@ const ALLOWED_METHODS = new Set([
   ...["list_openings", "get_opening", "get_application_fields", "submit_application", "my_applications", "get_application", "save_draft", "get_draft"].map(name => `recruitment.api.v1.candidate.${name}`),
   ...["get_auth_settings", "get_auth_page_content", "login", "signup", "request_email_signup_otp", "request_otp", "verify_otp", "logout", "me"].map(name => `recruitment.api.candidate_auth.${name}`),
   "recruitment.api.candidate_portal.get_website_branding",
+  // Open Jobs resume match (cn-recruitment, PWHR-3056): session, both answer 404 until
+  // Recruitment Settings > Resume Job Match is on. match_resume parses the upload in a temp file
+  // and keeps nothing; it has a per-candidate hourly quota.
+  ...["get_match_config", "match_resume"].map(name => `recruitment.api.resume_match.${name}`),
   // Guest read of admin-set promotion copy; no candidate data (OPS-507).
   "recruitment.api.candidate_home.get_home_content",
   // Saved jobs, drafts and application detail: fixed and reviewed in cn-recruitment
@@ -148,6 +152,7 @@ const POST_ONLY_METHODS = new Set([
   "recruitment.api.channels.careers.delete_draft",
   // Keeps the candidate's entries so far as a Draft Job Applicant (cn-recruitment, OPS-1098).
   "recruitment.api.v1.candidate.save_draft",
+  "recruitment.api.resume_match.match_resume",
   "recruitment.job_offer_utils.job_offer_update",
   "recruitment.dpdp_external_consent.start_consent_session",
   "recruitment.dpdp_consent.submit_dpdp_consent",

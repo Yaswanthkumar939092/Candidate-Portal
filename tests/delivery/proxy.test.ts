@@ -166,11 +166,13 @@ const READ_METHODS_508 = [
   "recruitment.job_offer_utils.get_rejection_reasons",
   "recruitment.recruitment.doctype.dpdp_act_settings.dpdp_act_settings.get_consent_form",
   "recruitment.dpdp_external_consent.get_consent_session_status",
+  "recruitment.api.resume_match.get_match_config",
 ];
 const WRITE_METHODS_508 = [
   "recruitment.api.channels.careers.toggle_saved_job_opening",
   "recruitment.api.channels.careers.delete_draft",
   "recruitment.api.v1.candidate.save_draft",
+  "recruitment.api.resume_match.match_resume",
   "recruitment.job_offer_utils.job_offer_update",
   "recruitment.dpdp_external_consent.start_consent_session",
   "recruitment.dpdp_consent.submit_dpdp_consent",
