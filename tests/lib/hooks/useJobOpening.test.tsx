@@ -22,8 +22,8 @@ import React from "react";
 vi.mock("@/lib/services/jobOpeningService", () => ({
   JobOpeningService: { 
     getJobOpening: vi.fn(),
-    getCampusInviteOpenings: vi.fn(),
     getOpenJobFilters: vi.fn(),
+    getCampusInviteOpenings: vi.fn(),
   },
   jobApplicationService: { submitApplication: vi.fn(), getJobApplicationForm: vi.fn() },
   draftJobApplicantService: { 
@@ -319,6 +319,38 @@ describe("useJobOpening Hooks", () => {
       result.current.mutate({} as any);
       await waitFor(() => expect(result.current.isError).toBe(true));
       expect(queryClient.getQueryData(KEY)).toEqual({ data: [{ name: "HR-APP-1" }] });
+    });
+  });
+
+  describe("useOpenJobFilters (PWHR-3057)", () => {
+    it("keeps previous filter options on screen while choices for a new Country or State load", async () => {
+      const initial = {
+        location_enabled: true,
+        skills_enabled: true,
+        countries: ["Landia", "Otherland"],
+        states: [],
+        cities: [],
+        skills: [{ skill: "Python", count: 2 }],
+      };
+      const forCountry = { ...initial, states: ["North", "South"] };
+      const gate = Promise.withResolvers<typeof forCountry>();
+      const resolveCountry = gate.resolve;
+      vi.mocked(JobOpeningService.getOpenJobFilters)
+        .mockResolvedValueOnce(initial)
+        .mockImplementationOnce(() => gate.promise);
+
+      const { result, rerender } = renderHook(
+        ({ country, state }: { country?: string; state?: string }) => useOpenJobFilters({ country, state }),
+        { initialProps: {}, wrapper },
+      );
+      await waitFor(() => expect(result.current.data).toEqual(initial));
+
+      rerender({ country: "Landia" });
+      expect(result.current.data).toEqual(initial);
+      expect(JobOpeningService.getOpenJobFilters).toHaveBeenLastCalledWith("Landia", undefined);
+
+      resolveCountry(forCountry);
+      await waitFor(() => expect(result.current.data).toEqual(forCountry));
     });
   });
 });

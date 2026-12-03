@@ -127,14 +127,16 @@ export default function OpenJobsPage() {
 
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
+  const [ranked, setRanked] = useState<ResumeMatchResult | null>(null);
+  // Location (Country -> State -> City) and Role / Skills filters; they combine with the search box.
   const [jobFilters, setJobFilters] = useState<OpenJobFilters>({});
+  // Stays on after a resume drop: the ranked list is filtered with the same choices, and
+  // turning it off left the bar with no options as soon as a new Country or State was picked.
   const { data: filterOptions } = useOpenJobFilters({
     country: jobFilters.country,
     state: jobFilters.state,
   });
 
-
-  const [ranked, setRanked] = useState<ResumeMatchResult | null>(null);
   const { data: jobOpeningsResponse, isLoading: isListLoading } = useJobOpening({
     page: currentPage,
     limit: JOBS_PER_PAGE,

@@ -83,7 +83,7 @@ export function matchRowToJob(row: ResumeMatchRow): MatchedJob {
     experience: "",
     salary: "",
     type: row.employment_type || "full-time",
-    skills: [...row.match.matched_skills, ...row.match.missing_skills],
+    skills: row.skills?.length ? row.skills : [...row.match.matched_skills, ...row.match.missing_skills],
     matchPercentage: row.match.percentage,
     matchShown: row.match.show,
     description: "",

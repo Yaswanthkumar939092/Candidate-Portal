@@ -26,6 +26,11 @@ describe("matchRowToJob", () => {
     expect(job.skills).toEqual(["Python", "Go"]);
   });
 
+  it("prefers the opening's skills list when present and falls back to match skills when empty", () => {
+    expect(matchRowToJob(row({ skills: ["Django", "SQL"] })).skills).toEqual(["Django", "SQL"]);
+    expect(matchRowToJob(row({ skills: [] })).skills).toEqual(["Python", "Go"]);
+  });
+
   it("falls back to the designation, then the id, for a missing title", () => {
     expect(matchRowToJob(row({ job_title: null })).title).toBe("Engineer");
     expect(matchRowToJob(row({ job_title: null, designation: null })).title).toBe("HR-OPN-1");

@@ -61,7 +61,8 @@ export const useJobOpening = ({
 
 /**
  * Choices for the Open Jobs Location and Role / Skills filters. The States depend on the chosen
- * country and the Cities on the chosen state, so both are part of the key (PWHR-3057).
+ * country and the Cities on the chosen state, so both are part of the key (PWHR-3057). While the
+ * choices for a new key load, the previous ones stay on screen so the filter bar never disappears.
  */
 export const useOpenJobFilters = ({
   country,

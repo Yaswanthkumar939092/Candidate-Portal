@@ -35,6 +35,9 @@ Backend methods used (both guest GET, added to the `/backend` allowlist in `app/
 <a id="ojf-9"></a>
 **OJF-9.** A filter change returns the list to page 1 and keeps the search text, so search AND filters apply together. A resume match order (PWHR-3056) is applied by the match feature on top of this list; this change does not alter ordering.
 
+<a id="ojf-10"></a>
+**OJF-10.** After a resume is dropped the filter bar stays drawn and keeps cascading: choosing a Country, State or City still loads the narrowed choices (the previous choices stay on screen while they load), the ranked list is narrowed in match order, and "Clear filters" restores the full ranked list.
+
 ## Test map
 
 | Criterion | Test |
@@ -45,6 +48,7 @@ Backend methods used (both guest GET, added to the `/backend` allowlist in `app/
 | OJF-7 | `tests/components/jobs/open-jobs-filters.test.tsx` (`draws only the filters the site switched on ...`) |
 | OJF-8 | `tests/components/jobs/open-jobs-filters.test.tsx` (`Clear filters appears only with a filter chosen ...`) |
 | OJF-9 | `tests/app/(portal)/open-jobs/page.test.tsx` (`returns to page 1 and keeps the search text ...`) |
+| OJF-10 | `tests/app/(portal)/open-jobs/page.test.tsx` (`keeps the filter bar mounted and cascading Country -> State -> City after a resume drop ...`); `tests/lib/hooks/useJobOpening.test.tsx` (`keeps previous filter options on screen while choices for a new Country or State load`) |
 | OJF-1, OJF-2, OJF-6 | Held by construction (no option list in the portal; the component returns null when both flags are off, covered by OJF-7; the card fallback is one expression in the page). Not separately tested. |
 
 ## Known behaviour

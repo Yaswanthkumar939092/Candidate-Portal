@@ -6,6 +6,8 @@ import { useJobOpening, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
 import { useGetSavedJobs, useToggleSavedJob } from "@/lib/hooks/useSavedJobs";
 import { toast } from "sonner";
 import React from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import type { OpenJobFilterOptions } from "@/types/job";
 
 // Mock next/navigation
 vi.mock("next/navigation", () => ({
@@ -422,5 +424,57 @@ describe("OpenJobsPage - location and skills filters (PWHR-3057)", () => {
     expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 1, searchTerm: "dev", filters: { skills: ["Python"] } }),
     );
+  });
+
+  it("keeps the filter bar mounted and cascading Country -> State -> City after a resume drop (PWHR-3057)", async () => {
+    mockMatchConfig.mockReturnValue({ enabled: true, accepted_extensions: ["pdf", "docx"], max_mb: 5, min_percent: 0 });
+    const rankedRows = [
+      { ...ROW("A", "Top Pune Role", 90), country: "India", state: "Maharashtra", city: "Pune", skills: ["Python"] },
+      { ...ROW("B", "Mid Mumbai Role", 70), country: "India", state: "Maharashtra", city: "Mumbai", skills: ["Python"] },
+      { ...ROW("C", "Low Muscat Role", 50), country: "Oman", state: "Muscat", city: "Muscat", skills: ["SQL"] },
+    ];
+    mockMatchMutate.mockImplementation((_file: File, opts: { onSuccess: (r: unknown) => void }) =>
+      opts.onSuccess({ openings: rankedRows, missing: [], total: rankedRows.length }),
+    );
+    vi.mocked(useOpenJobFilters).mockImplementation(({ country, state }) => ({
+      data: {
+        location_enabled: true,
+        skills_enabled: true,
+        countries: ["India", "Oman"],
+        states: country === "India" ? ["Maharashtra"] : country === "Oman" ? ["Muscat"] : [],
+        cities: country === "India" && state === "Maharashtra" ? ["Pune", "Mumbai"] : [],
+        skills: [{ skill: "Python", count: 2 }, { skill: "SQL", count: 1 }],
+      },
+    }) as unknown as UseQueryResult<OpenJobFilterOptions>); // test double: the page reads only `data`
+
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), {
+      target: { files: [new File(["%PDF-1.4 x"], "cv.pdf", { type: "application/pdf" })] },
+    });
+    await screen.findByText("Top Pune Role");
+
+    fireEvent.change(screen.getByLabelText("Country"), { target: { value: "India" } });
+    expect(screen.getByTestId("open-jobs-filters")).toBeInTheDocument();
+    expect(vi.mocked(useOpenJobFilters)).toHaveBeenLastCalledWith({ country: "India", state: undefined });
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Top Pune Role",
+      "Mid Mumbai Role",
+    ]);
+
+    fireEvent.change(screen.getByLabelText("State"), { target: { value: "Maharashtra" } });
+    expect(screen.getByTestId("open-jobs-filters")).toBeInTheDocument();
+    expect(vi.mocked(useOpenJobFilters)).toHaveBeenLastCalledWith({ country: "India", state: "Maharashtra" });
+
+    fireEvent.change(screen.getByLabelText("City"), { target: { value: "Pune" } });
+    expect(screen.getByTestId("open-jobs-filters")).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Top Pune Role"]);
+    expect(screen.getByText("90%")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Clear filters/ }));
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Top Pune Role",
+      "Mid Mumbai Role",
+      "Low Muscat Role",
+    ]);
   });
 });
