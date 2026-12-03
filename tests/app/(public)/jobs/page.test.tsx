@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import PublicJobsPage from "@/app/(public)/jobs/page";
 import { usePublicOpenings } from "@/lib/hooks/usePublicOpenings";
 import type { PublicOpening } from "@/types/public-job";
@@ -25,6 +25,10 @@ const opening = (id: string, title: string, evergreen = false): PublicOpening =>
   closesOn: evergreen ? null : "2099-01-01",
   salary: null,
   evergreen,
+  skills: [],
+  country: "",
+  state: "",
+  city: "",
 });
 
 const OPENINGS = [opening("HR-OPN-1", "Backend Developer"), opening("HR-OPN-2", "Data Analyst", true)];
@@ -136,5 +140,83 @@ describe("PublicJobsPage resume drop and the smart-match flag (OPS-1018)", () =>
     const empty = screen.getByRole("region", { name: "No matching jobs" });
     expect(within(empty).getByText(/Drop your resume/)).toBeInTheDocument();
     expect(within(empty).getByTestId("resume-dropzone")).toBeInTheDocument();
+  });
+});
+
+
+describe("PublicJobsPage search (PWHR-3058)", () => {
+  const withSkills = (
+    id: string, title: string, location: string, skills: string[], country = "", state = "", city = "",
+  ): PublicOpening => ({
+    ...opening(id, title), location, skills, country, state, city,
+  });
+  // Deliberately not alphabetical: the page must keep the order it is given (match-% order, PWHR-3056).
+  const LIST = [
+    withSkills("HR-OPN-3", "Data Analyst", "Mumbai", ["SQL", "Excel"], "Landia", "South", "Beta"),
+    withSkills("HR-OPN-1", "Backend Developer", "Pune", ["Python", "Django"], "Landia", "North", "Alpha"),
+    withSkills("HR-OPN-2", "Frontend Developer", "Pune", ["React"], "Landia", "North", "Alpha"),
+  ];
+  const titles = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+  const type = (value: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), { target: { value } });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    visit("");
+    vi.mocked(usePublicOpenings).mockReturnValue({ data: LIST, isLoading: false, isError: false, refetch: vi.fn() } as never);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("filters by title, skill or location only after typing pauses", () => {
+    render(<PublicJobsPage />);
+    type("django");
+    expect(titles()).toEqual(["Data Analyst", "Backend Developer", "Frontend Developer"]);
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Backend Developer"]);
+
+    type("mumbai");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Data Analyst"]);
+  });
+
+  it("filters by country, state and city text even when branch location is blank", () => {
+    render(<PublicJobsPage />);
+    type("landia zig");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+    type("landia north");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Backend Developer", "Frontend Developer"]);
+  });
+
+  it("requires every word, across title, skill and location", () => {
+    render(<PublicJobsPage />);
+    type("developer pune");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Backend Developer", "Frontend Developer"]);
+    type("developer react");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Frontend Developer"]);
+  });
+
+  it("keeps the order the list arrives in, and restores every job when the search is cleared", () => {
+    render(<PublicJobsPage />);
+    type("developer");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Backend Developer", "Frontend Developer"]);
+    type("");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(titles()).toEqual(["Data Analyst", "Backend Developer", "Frontend Developer"]);
+  });
+
+  it("shows the no-result state naming the search, then the list again when it is cleared", () => {
+    render(<PublicJobsPage />);
+    type("kubernetes");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(screen.getByRole("heading", { name: "No jobs found for “kubernetes”" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
+    type("");
+    act(() => void vi.advanceTimersByTime(300));
+    expect(screen.queryByRole("heading", { name: /No jobs found/ })).not.toBeInTheDocument();
+    expect(titles()).toHaveLength(3);
   });
 });

@@ -1,3 +1,5 @@
+import { matchesOpeningSearch } from "@/lib/careers/openings";
+
 /**
  * Resume-to-job match on Open Jobs (PWHR-3056). The server parses the resume and scores
  * every published opening (cn-recruitment docs/resume-job-match.md); this module only
@@ -33,6 +35,14 @@ export interface ResumeMatchConfig {
   min_percent?: number;
 }
 
+/** Location and skills chosen on Open Jobs; same shape the unranked list sends (PWHR-3057). */
+export interface ResumeMatchFilters {
+  country?: string;
+  state?: string;
+  city?: string;
+  skills?: string[];
+}
+
 export interface ResumeMatchRow {
   name: string;
   job_title: string | null;
@@ -41,6 +51,12 @@ export interface ResumeMatchRow {
   location: string | null;
   employment_type: string | null;
   company: string | null;
+  opening_code?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  /** Skills the opening lists and those found in its description (PWHR-3057). */
+  skills?: string[];
   applied?: boolean;
   match: {
     percentage: number;
@@ -77,16 +93,40 @@ export function matchRowToJob(row: ResumeMatchRow): MatchedJob {
   };
 }
 
-/** Search box text applied to a match result; the match order is kept. */
-export function filterMatchRows(rows: ResumeMatchRow[], query: string): ResumeMatchRow[] {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return rows;
+/** Search, location and skills applied together to a match result. The match order is kept. */
+export function filterMatchRows(
+  rows: ResumeMatchRow[],
+  query: string,
+  filters: ResumeMatchFilters = {},
+): ResumeMatchRow[] {
+  const wanted = (filters.skills ?? []).map((skill) => skill.toLowerCase());
+  const chosen = (have: string | null | undefined, want?: string) =>
+    !want || (have ?? "").trim().toLowerCase() === want.trim().toLowerCase();
   return rows.filter((row) => {
-    const haystack = [row.job_title, row.designation, row.department, row.location, row.company, row.employment_type, ...row.match.matched_skills, ...row.match.missing_skills]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return terms.every((term) => haystack.includes(term));
+    if (!chosen(row.country, filters.country) || !chosen(row.state, filters.state) || !chosen(row.city, filters.city)) {
+      return false;
+    }
+    if (wanted.length) {
+      const have = new Set((row.skills ?? []).map((skill) => skill.toLowerCase()));
+      if (!wanted.some((skill) => have.has(skill))) return false;
+    }
+    return matchesOpeningSearch(
+      {
+        id: row.name,
+        openingCode: row.opening_code,
+        title: row.job_title,
+        designation: row.designation,
+        department: row.department,
+        company: row.company,
+        location: row.location,
+        country: row.country,
+        state: row.state,
+        city: row.city,
+        employmentType: row.employment_type,
+        skills: [...(row.skills ?? []), ...row.match.matched_skills, ...row.match.missing_skills],
+      },
+      query,
+    );
   });
 }
 

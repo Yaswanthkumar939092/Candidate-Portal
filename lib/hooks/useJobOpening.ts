@@ -1,7 +1,13 @@
  
 import { useCallback } from "react";
-import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SubmitApplicationPayload, SubmitApplicationResponse, ListOpeningsResponse } from "../../types/job";
+import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  SubmitApplicationPayload,
+  SubmitApplicationResponse,
+  ListOpeningsResponse,
+  OpenJobFilterOptions,
+  OpenJobFilters,
+} from "../../types/job";
 import {
   JobOpeningService,
   draftJobApplicantService,
@@ -15,6 +21,7 @@ export const useJobOpening = ({
   email,
   enabled,
   campusInvite,
+  filters,
 }: {
   page: number;
   limit: number;
@@ -22,9 +29,10 @@ export const useJobOpening = ({
   email?: string;
   enabled?: boolean;
   campusInvite?: string | null;
+  filters?: OpenJobFilters;
 }) => {
   return useQuery<ListOpeningsResponse>({
-    queryKey: ["job-opening", page, limit, searchTerm, email, campusInvite],
+    queryKey: ["job-opening", page, limit, searchTerm, email, campusInvite, filters ?? null],
     queryFn: async (): Promise<ListOpeningsResponse> => {
       if (campusInvite) {
         const response = await JobOpeningService.getCampusInviteOpenings(campusInvite, email);
@@ -45,9 +53,31 @@ export const useJobOpening = ({
           },
         };
       }
-      return JobOpeningService.getJobOpening(page, limit, searchTerm, email);
+      return JobOpeningService.getJobOpening(page, limit, searchTerm, email, filters);
     },
     enabled: enabled ?? true,
+  });
+};
+
+/**
+ * Choices for the Open Jobs Location and Role / Skills filters. The States depend on the chosen
+ * country and the Cities on the chosen state, so both are part of the key (PWHR-3057).
+ */
+export const useOpenJobFilters = ({
+  country,
+  state,
+  enabled,
+}: {
+  country?: string;
+  state?: string;
+  enabled?: boolean;
+}) => {
+  return useQuery<OpenJobFilterOptions>({
+    queryKey: ["open-job-filters", country ?? "", state ?? ""],
+    queryFn: () => JobOpeningService.getOpenJobFilters(country, state),
+    enabled: enabled ?? true,
+    placeholderData: keepPreviousData,
+    retry: false,
   });
 };
 

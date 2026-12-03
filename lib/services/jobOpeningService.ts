@@ -3,6 +3,8 @@ import {
   SubmitApplicationPayload,
   SubmitApplicationResponse,
   ListOpeningsResponse,
+  OpenJobFilterOptions,
+  OpenJobFilters,
 } from "../../types/job";
 import { FrappeAPI } from "../frappe-api";
 
@@ -12,6 +14,7 @@ export const JobOpeningService = {
     limit: number,
     searchTerm?: string,
     _email?: string,
+    filters?: OpenJobFilters,
   ): Promise<ListOpeningsResponse> => {
     const pageLength = Math.min(Math.max(Number(limit) || 10, 1), 50);
     const params: Record<string, string> = {
@@ -21,6 +24,10 @@ export const JobOpeningService = {
     if (searchTerm) {
       params.search = searchTerm;
     }
+    if (filters?.country) params.country = filters.country;
+    if (filters?.state) params.state = filters.state;
+    if (filters?.city) params.city = filters.city;
+    if (filters?.skills?.length) params.skills = JSON.stringify(filters.skills);
     const [list, applied] = await Promise.all([
       FrappeAPI.get("recruitment.api.v1.candidate.list_openings", params) as Promise<{
         openings?: Record<string, unknown>[];
@@ -55,6 +62,27 @@ export const JobOpeningService = {
         total_pages: totalPages,
         has_more: current < totalPages,
       },
+    };
+  },
+
+  /**
+   * Choices for the Location (Country, State, City) and Role / Skills filters. `states` stays empty
+   * until a country is sent and `cities` until a state is (PWHR-3057).
+   */
+  getOpenJobFilters: async (country?: string, state?: string): Promise<OpenJobFilterOptions> => {
+    const params: Record<string, string> = {};
+    if (country) params.country = country;
+    if (state) params.state = state;
+    const out = (await FrappeAPI.get("recruitment.api.v1.candidate.get_open_job_filters", params)) as
+      | Partial<OpenJobFilterOptions>
+      | null;
+    return {
+      location_enabled: out?.location_enabled ?? false,
+      skills_enabled: out?.skills_enabled ?? false,
+      countries: out?.countries ?? [],
+      states: out?.states ?? [],
+      cities: out?.cities ?? [],
+      skills: out?.skills ?? [],
     };
   },
 

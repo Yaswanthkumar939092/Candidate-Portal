@@ -112,7 +112,7 @@ What the backend does with any of these calls — who may read a proposal, how a
 
 ### A10: Job opening, saved job and action centre hooks
 
-- A10.1: `useJobOpening` keys on `["job-opening", page, limit, searchTerm, email, campusInvite]` and runs unless `enabled` is explicitly false (`lib/hooks/useJobOpening.ts:26,49`). [CAND-07-A10.1A]
+- A10.1: `useJobOpening` keys on `["job-opening", page, limit, searchTerm, email, campusInvite, filters ?? null]` (the last is the PWHR-3057 Open Jobs filters) and runs unless `enabled` is explicitly false (`lib/hooks/useJobOpening.ts:26,49`). [CAND-07-A10.1A]
 - A10.2: With a `campusInvite` it calls the campus method instead, copies `name` from `job_opening` for every opening, and builds a single-page `pagination` object whose `limit` is the opening count or 10 when there are none (`lib/hooks/useJobOpening.ts:28-46`). [CAND-07-A10.1B] [CAND-07-A10.3A]
 - A10.3: `useCreateJobApplicant` invalidates `["job-opening"]` on success and logs an error otherwise; `useDeleteDraftJobApplicant` only logs, on both paths; `useGetAllDrafts` keys on `["all-drafts", email]`, waits for an e-mail and sets `retry: false`; `useJobApplicationForm` keys on six values including an unused `form_name` and has no gate, so it runs with no job named (`lib/hooks/useJobOpening.ts:53-89`). [CAND-07-A10.3B] [CAND-07-A10.3C] [CAND-07-A10.3D] [CAND-07-A10.3E] [CAND-07-A10.3F]
 - A10.4: `useGetSavedJobs` keys on `["saved-jobs", email]`, waits for an e-mail and sets `retry: false`; `useToggleSavedJob` invalidates `["saved-jobs", email]` and `["job-opening"]` (`lib/hooks/useSavedJobs.ts:4-22`). [CAND-07-A10.2A] [CAND-07-A10.2B] [CAND-07-A10.2C]
@@ -1415,7 +1415,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `FrappeAPI.get` is mocked to resolve an openings object.
 - Action: Render `useJobOpening` with `enabled` false, then with a page, limit, search term and e-mail.
-- Expected result: The first is in fetch status `idle` with no call; the cache then holds `["job-opening", page, limit, searchTerm, email, undefined]` `lib/hooks/useJobOpening.ts:26,49`
+- Expected result: The first is in fetch status `idle` with no call; the cache then holds `["job-opening", page, limit, searchTerm, email, undefined, null]` `lib/hooks/useJobOpening.ts:26,49`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::stays idle only when enabled is explicitly false and keys the list on every list parameter`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not render the hook with `enabled` undefined to show the default.

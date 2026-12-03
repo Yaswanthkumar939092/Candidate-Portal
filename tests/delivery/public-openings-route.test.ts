@@ -46,6 +46,15 @@ describe("GET /api/public/openings (v1, no API key)", () => {
     expect(body.openings[0]).toMatchObject({ id: "EVERGREEN", evergreen: true });
   });
 
+  it("passes the skills of each opening through for the search box", async () => {
+    mockFetch((url) => {
+      if (url.includes("list_openings")) return json(list([{ name: "A", job_title: "Dev", closes_on: null, skills: ["Python", "Django"] }]));
+      return json(detail("A"));
+    });
+    const body = await (await GET()).json();
+    expect(body.openings[0].skills).toEqual(["Python", "Django"]);
+  });
+
   it("works with no FRAPPE_API_KEY configured", async () => {
     mockFetch((url) => (url.includes("list_openings") ? json(list([])) : json({}, 404)));
     const res = await GET();

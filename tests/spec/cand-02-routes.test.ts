@@ -66,14 +66,14 @@ describe("GET /api/candidate-feature-flags", () => {
   // Characterization: pins current behaviour, not endorsed.
   it("needs no API credential: returns empty {flags} when no backend is configured, else {flags}", async () => {
     frappeEnv(false)
-    const missing = await flagsGet()
+    const missing = await flagsGet(new Request("http://portal.example.invalid/api/candidate-feature-flags"))
     expect(missing.status).toBe(200)
     expect(await missing.json()).toEqual({ flags: {} })
     expect(fetchMock).not.toHaveBeenCalled()
 
     frappeEnv(true)
     fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ message: { open_jobs: 1 } }) })
-    const ok = await flagsGet()
+    const ok = await flagsGet(new Request("http://portal.example.invalid/api/candidate-feature-flags"))
     expect(ok.status).toBe(200)
     expect(await ok.json()).toEqual({ flags: { open_jobs: true } })
   })

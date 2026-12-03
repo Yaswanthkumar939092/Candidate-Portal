@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import OpenJobsPage from "@/app/(portal)/open-jobs/page";
 import { useAuth } from "@/lib/contexts/auth-context";
-import { useJobOpening } from "@/lib/hooks/useJobOpening";
+import { useJobOpening, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
 import { useGetSavedJobs, useToggleSavedJob } from "@/lib/hooks/useSavedJobs";
 import { toast } from "sonner";
 import React from "react";
@@ -24,6 +24,7 @@ vi.mock("@/lib/contexts/auth-context", () => ({
 // Mock hooks
 vi.mock("@/lib/hooks/useJobOpening", () => ({
   useJobOpening: vi.fn(),
+  useOpenJobFilters: vi.fn(() => ({ data: undefined })),
 }));
 
 vi.mock("@/lib/hooks/useSavedJobs", () => ({
@@ -315,5 +316,110 @@ describe("OpenJobsPage - resume parked on the public page (OPS-1018)", () => {
     await waitFor(() => expect(mockMatchMutate).toHaveBeenCalledTimes(1));
     expect((mockMatchMutate.mock.calls[0][0] as File).name).toBe("cv.pdf");
     expect(mockTakePendingResume).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe("OpenJobsPage - search (PWHR-3058)", () => {
+  // A full page, so the pager lets the candidate go to page 2 (`handlePageChange`).
+  const rows = Array.from({ length: 6 }, (_, i) => ({
+    name: `HR-OPN-${i + 1}`, job_title: `Backend Developer ${i + 1}`, company: "Acme", location: "Pune",
+    skills: i === 0 ? ["Python", "Django"] : [], status: "Open",
+  }));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    window.history.pushState({}, "", "/open-jobs");
+    vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
+    vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
+    vi.mocked(useJobOpening).mockReturnValue({ data: { columns: [], openings: rows, pagination: { total_pages: 3 } } } as any);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const lastArgs = () => vi.mocked(useJobOpening).mock.calls.at(-1)![0];
+  const type = (value: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), { target: { value } });
+
+  it("sends the text to the server once typing pauses and goes back to page 1", () => {
+    render(<OpenJobsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Next ›" }));
+    expect(lastArgs()).toMatchObject({ page: 2, searchTerm: undefined });
+
+    type("django");
+    expect(lastArgs()).toMatchObject({ page: 2, searchTerm: undefined });
+    act(() => void vi.advanceTimersByTime(400));
+    expect(lastArgs()).toMatchObject({ page: 1, searchTerm: "django" });
+  });
+
+  it("drops the search term when the box is cleared", () => {
+    render(<OpenJobsPage />);
+    type("django");
+    act(() => void vi.advanceTimersByTime(400));
+    type("");
+    act(() => void vi.advanceTimersByTime(400));
+    expect(lastArgs()).toMatchObject({ page: 1, searchTerm: undefined });
+  });
+
+  it("shows the skills of each job and a no-result state naming the search", () => {
+    const { rerender } = render(<OpenJobsPage />);
+    expect(screen.getByText("Django")).toBeInTheDocument();
+
+    vi.mocked(useJobOpening).mockReturnValue({ data: { columns: [], openings: [], pagination: { total_pages: 1 } } } as any);
+    type("kubernetes");
+    act(() => void vi.advanceTimersByTime(400));
+    rerender(<OpenJobsPage />);
+    expect(screen.getByRole("heading", { name: "No jobs found for “kubernetes”" })).toBeInTheDocument();
+  });
+});
+
+describe("OpenJobsPage - location and skills filters (PWHR-3057)", () => {
+  const options = {
+    location_enabled: true,
+    skills_enabled: true,
+    countries: ["India", "Oman"],
+    states: ["Maharashtra"],
+    cities: ["Pune"],
+    skills: [{ skill: "Python", count: 2 }, { skill: "SQL", count: 1 }],
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
+    vi.mocked(useGetSavedJobs).mockReturnValue({ data: [] } as any);
+    vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
+    vi.mocked(useOpenJobFilters).mockReturnValue({ data: options } as any);
+    vi.mocked(useJobOpening).mockReturnValue({
+      data: {
+        columns: [],
+        openings: [{ name: "HR-OPN-1", job_title: "Developer Job", company: "Test Corp", location: "Pune" }],
+        pagination: { total: 1, page: 1, limit: 6, total_pages: 1, has_more: false },
+      },
+      isLoading: false,
+    } as any);
+  });
+
+  // OJF-4 (docs/spec/features/open-jobs-location-skill-filters.md)
+  it("passes the chosen location to the list and asks for the states of that country", () => {
+    render(<OpenJobsPage />);
+    expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(expect.objectContaining({ filters: {} }));
+    fireEvent.change(screen.getByLabelText("Country"), { target: { value: "India" } });
+    expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ filters: { country: "India", state: undefined, city: undefined } }),
+    );
+    expect(vi.mocked(useOpenJobFilters)).toHaveBeenLastCalledWith(expect.objectContaining({ country: "India" }));
+  });
+
+  // OJF-9 (docs/spec/features/open-jobs-location-skill-filters.md)
+  it("returns to page 1 and keeps the search text when a filter changes", async () => {
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByPlaceholderText(/Search by job title/), { target: { value: "dev" } });
+    await waitFor(() =>
+      expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(expect.objectContaining({ searchTerm: "dev" })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Role \/ Skills/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Python" }));
+    expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, searchTerm: "dev", filters: { skills: ["Python"] } }),
+    );
   });
 });

@@ -14,6 +14,12 @@ export interface CustomJobOpening {
   closes_on: string | null;
   description: string;
   opening_code: string | null;
+  /** Country, State and City masters of the job (ids), blank when the opening has none (PWHR-3057). */
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  /** Skills found in the job description plus those the opening lists (PWHR-3057). */
+  skills?: string[];
   employment_type?: string;
   custom_work_experience?: string;
   lower_range?: number | null;
@@ -28,6 +34,24 @@ export interface ListOpeningsParams {
   page: string;
   limit: string;
   search_term?: string;
+}
+
+/** The Open Jobs location and skills filters the candidate has chosen (PWHR-3057). */
+export interface OpenJobFilters {
+  country?: string;
+  state?: string;
+  city?: string;
+  skills?: string[];
+}
+
+/** Choices for the filters, from `get_open_job_filters`. */
+export interface OpenJobFilterOptions {
+  location_enabled: boolean;
+  skills_enabled: boolean;
+  countries: string[];
+  states: string[];
+  cities: string[];
+  skills: { skill: string; count: number }[];
 }
 
 export interface JobOpeningColumn {

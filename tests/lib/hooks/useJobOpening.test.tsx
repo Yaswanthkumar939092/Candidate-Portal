@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import type { OpenJobFilterOptions } from "@/types/job";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { 
   useJobOpening, 
+  useOpenJobFilters,
   useCreateJobApplicant, 
   useGetAllDrafts,
   useDeleteDraftJobApplicant,
@@ -21,6 +23,7 @@ vi.mock("@/lib/services/jobOpeningService", () => ({
   JobOpeningService: { 
     getJobOpening: vi.fn(),
     getCampusInviteOpenings: vi.fn(),
+    getOpenJobFilters: vi.fn(),
   },
   jobApplicationService: { submitApplication: vi.fn(), getJobApplicationForm: vi.fn() },
   draftJobApplicantService: { 
@@ -55,7 +58,7 @@ describe("useJobOpening Hooks", () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(mockData);
-    expect(JobOpeningService.getJobOpening).toHaveBeenCalledWith(1, 10, undefined, undefined);
+    expect(JobOpeningService.getJobOpening).toHaveBeenCalledWith(1, 10, undefined, undefined, undefined);
   });
 
   it("useJobOpening fetches data with search term correctly", async () => {
@@ -69,7 +72,23 @@ describe("useJobOpening Hooks", () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(mockData);
-    expect(JobOpeningService.getJobOpening).toHaveBeenCalledWith(1, 10, "developer", undefined);
+    expect(JobOpeningService.getJobOpening).toHaveBeenCalledWith(1, 10, "developer", undefined, undefined);
+  });
+
+  // OJF-4 (docs/spec/features/open-jobs-location-skill-filters.md)
+  it("useJobOpening passes the filters on and refetches when they change", async () => {
+    (JobOpeningService.getJobOpening as any).mockResolvedValue({ openings: [] });
+    const { result, rerender } = renderHook(
+      ({ filters }: { filters: { country?: string } }) => useJobOpening({ page: 1, limit: 10, filters }),
+      { wrapper, initialProps: { filters: { country: "India" } } },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(JobOpeningService.getJobOpening).toHaveBeenLastCalledWith(1, 10, undefined, undefined, { country: "India" });
+    rerender({ filters: { country: "Oman" } });
+    await waitFor(() =>
+      expect(JobOpeningService.getJobOpening).toHaveBeenLastCalledWith(1, 10, undefined, undefined, { country: "Oman" }),
+    );
+    expect(JobOpeningService.getJobOpening).toHaveBeenCalledTimes(2);
   });
 
   // Spec: CAND-07-A10.3A (docs/spec/clauses/07-services-and-hooks.md#cand-07-a10-3a)
@@ -113,6 +132,29 @@ describe("useJobOpening Hooks", () => {
       },
     });
     expect(JobOpeningService.getCampusInviteOpenings).toHaveBeenCalledWith("CINV-2026-0001", "test@test.com");
+  });
+
+  // PWHR-3057/3058: the filter bar must not vanish while the States of a newly chosen Country load.
+  it("useOpenJobFilters keeps the previous options on screen while the next country's options load", async () => {
+    const base: OpenJobFilterOptions = { location_enabled: true, skills_enabled: true, countries: ["India"], states: [], cities: [], skills: [] };
+    const next = Promise.withResolvers<OpenJobFilterOptions>();
+    vi.mocked(JobOpeningService.getOpenJobFilters)
+      .mockResolvedValueOnce(base)
+      .mockReturnValueOnce(next.promise);
+
+    const { result, rerender } = renderHook(
+      ({ country }: { country?: string }) => useOpenJobFilters({ country }),
+      { wrapper, initialProps: { country: undefined as string | undefined } },
+    );
+    await waitFor(() => expect(result.current.data).toEqual(base));
+
+    rerender({ country: "India" });
+    expect(result.current.data).toEqual(base);
+    expect(result.current.isPlaceholderData).toBe(true);
+
+    await act(async () => next.resolve({ ...base, states: ["Maharashtra"] }));
+    await waitFor(() => expect(result.current.data?.states).toEqual(["Maharashtra"]));
+    expect(result.current.isPlaceholderData).toBe(false);
   });
 
   // Spec: CAND-07-A10.3B (docs/spec/clauses/07-services-and-hooks.md#cand-07-a10-3b)

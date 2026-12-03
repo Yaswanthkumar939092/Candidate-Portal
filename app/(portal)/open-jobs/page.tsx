@@ -17,7 +17,9 @@ import { JobMatchCard } from "@/components/jobs/job-match-card";
 import { JobDetailDialog } from "@/components/jobs/job-detail-dialog";
 import { cn, formatDateDDMMYYYY } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useJobOpening } from "@/lib/hooks/useJobOpening";
+import { useJobOpening, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
+import { OpenJobsFilters } from "@/components/jobs/open-jobs-filters";
+import type { OpenJobFilters } from "@/types/job";
 import { useToggleSavedJob } from "@/lib/hooks/useSavedJobs";
 import { SAVED_AND_DRAFTS_ENABLED } from "@/lib/careers/milestone";
 import { useAuth } from "@/lib/contexts/auth-context";
@@ -124,6 +126,12 @@ export default function OpenJobsPage() {
 
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
+  const [jobFilters, setJobFilters] = useState<OpenJobFilters>({});
+  const { data: filterOptions } = useOpenJobFilters({
+    country: jobFilters.country,
+    state: jobFilters.state,
+  });
+
 
   const [ranked, setRanked] = useState<ResumeMatchResult | null>(null);
   const { data: jobOpeningsResponse, isLoading: isListLoading } = useJobOpening({
@@ -132,6 +140,7 @@ export default function OpenJobsPage() {
     searchTerm: debouncedSearch || undefined,
     email: userEmail || undefined,
     enabled: !ranked,
+    filters: jobFilters,
   });
   const isLoading = !ranked && isListLoading;
   const jobOpenings = useMemo(() => jobOpeningsResponse?.openings || [], [jobOpeningsResponse]);
@@ -245,6 +254,11 @@ export default function OpenJobsPage() {
     }, 400);
   };
 
+  const handleFiltersChange = (next: OpenJobFilters) => {
+    setJobFilters(next);
+    setCurrentPage(1);
+  };
+
   // Clean up debounce timer on unmount
   useEffect(() => {
     return () => {
@@ -274,7 +288,7 @@ export default function OpenJobsPage() {
         (job.lower_range && job.upper_range
           ? `${job.lower_range} - ${job.upper_range}`
           : "Not disclosed"),
-      skills: job.skills_required ? job.skills_required.split(" ") : [],
+      skills: Array.isArray(job.skills) ? job.skills : job.skills_required ? job.skills_required.split(" ") : [],
       matchPercentage: 0,
       applied: job.applied,
       saved: job.saved,
@@ -322,8 +336,8 @@ export default function OpenJobsPage() {
   // order). The search box narrows it without changing that order, and pages are cut here; without
   // one, the list is the server-paged, server-searched list.
   const rankedRows = useMemo(
-    () => (ranked ? filterMatchRows(ranked.openings, debouncedSearch) : []),
-    [ranked, debouncedSearch],
+    () => (ranked ? filterMatchRows(ranked.openings, debouncedSearch, jobFilters) : []),
+    [ranked, debouncedSearch, jobFilters],
   );
   const totalPages = ranked
     ? Math.max(Math.ceil(rankedRows.length / JOBS_PER_PAGE), 1)
@@ -381,13 +395,17 @@ export default function OpenJobsPage() {
           <div className="relative md:max-w-xl flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
             <Input
-              placeholder="Search by job title, location, department..."
+              type="search"
+              aria-label="Search jobs"
+              placeholder="Search by job title, skills, location, department..."
               className="pl-9"
               value={searchText}
               onChange={handleSearchChange}
             />
           </div>
         </div>
+
+        <OpenJobsFilters options={filterOptions} value={jobFilters} onChange={handleFiltersChange} />
 
         {/* JOB LIST */}
         {isLoading ? (
@@ -417,8 +435,8 @@ export default function OpenJobsPage() {
           </div>
         ) : filteredJobs.length === 0 ? (
           <EmptyState
-            title="No Open Jobs Found"
-            description="No open jobs found. Try adjusting your filters."
+            title={debouncedSearch ? `No jobs found for “${debouncedSearch.trim()}”` : "No Open Jobs Found"}
+            description={debouncedSearch ? "Try different words, or clear the search to see every open job." : "No open jobs found. Try adjusting your filters."}
           />
         ) : (
           <>

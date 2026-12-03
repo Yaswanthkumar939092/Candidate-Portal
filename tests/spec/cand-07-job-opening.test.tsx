@@ -147,6 +147,7 @@ describe("opening list hook", () => {
       "engineer",
       "CAND-TEST-0001@example.invalid",
       undefined,
+      null,
     ])
   })
 

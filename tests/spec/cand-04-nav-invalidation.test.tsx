@@ -21,7 +21,7 @@ import { PortalNavigation } from "@/components/portal/portal-navigation"
 describe("portal navigation and the dashboard query (characterization)", () => {
   // Spec: CAND-04-A6.2D (docs/spec/clauses/04-dashboard.md#cand-04-a6-2d)
   // Characterization: pins current behaviour, not endorsed.
-  it("invalidates the dashboard query of the signed-in e-mail when the brand link (now /open-jobs) is clicked, offers no Home link, and invalidates nothing for a nav link", () => {
+  it("invalidates the dashboard query of the signed-in e-mail when the brand link or the Home link is clicked, and no query when another link is clicked", () => {
     const client = new QueryClient()
     const spy = vi.spyOn(client, "invalidateQueries")
     render(
@@ -29,11 +29,17 @@ describe("portal navigation and the dashboard query (characterization)", () => {
         <PortalNavigation />
       </QueryClientProvider>,
     )
-    expect(screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/dashboard")).toHaveLength(0)
 
     const brand = screen.getAllByRole("link").find((a) => a.querySelector("img"))
-    expect(brand?.getAttribute("href")).toBe("/open-jobs")
+    expect(brand?.getAttribute("href")).toBe("/dashboard")
     fireEvent.click(brand!)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["dashboard", { email: "cand@example.invalid" }] })
+
+    spy.mockClear()
+    const home = screen.getAllByRole("link", { name: "Home" })[0]
+    expect(home).toHaveAttribute("href", "/dashboard")
+    fireEvent.click(home)
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ queryKey: ["dashboard", { email: "cand@example.invalid" }] })
 
