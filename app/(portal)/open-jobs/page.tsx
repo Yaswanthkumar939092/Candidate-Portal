@@ -27,6 +27,7 @@ import { CustomJobOpening } from "@/types/job";
 import { takePendingResume } from "@/lib/careers/pending-resume";
 import { SHARED_JOB_PARAM } from "@/lib/careers/login-redirect";
 import { toast } from "sonner";
+import { NoRelevantJobLink } from "@/components/jobs/no-relevant-job-link";
 
 
 const JOBS_PER_PAGE = 6;
@@ -375,6 +376,9 @@ export default function OpenJobsPage() {
         <p className="mt-1 text-sm text-muted-foreground">
           Find opportunities that match your skills within the organization.
         </p>
+        <div className="mt-2">
+          <NoRelevantJobLink />
+        </div>
       </div>
 
       {matchConfig?.enabled && (

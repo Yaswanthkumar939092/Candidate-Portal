@@ -32,6 +32,7 @@ vi.mock("@/lib/hooks/useSavedJobs", () => ({
   useToggleSavedJob: vi.fn(),
 }));
 
+vi.mock("@/components/jobs/no-relevant-job-link", () => ({ NoRelevantJobLink: () => null }));
 vi.mock("@/lib/careers/milestone", () => ({ SAVED_AND_DRAFTS_ENABLED: true }));
 
 const mockTakePendingResume = vi.fn();

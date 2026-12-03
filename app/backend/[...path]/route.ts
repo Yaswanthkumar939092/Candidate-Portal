@@ -102,6 +102,10 @@ const ALLOWED_METHODS = new Set([
   "recruitment.api.channels.careers.upload_application_file",
   // Pre-offer form file upload (Action Center): session, owner of the applicant, Attach fields of that form only (OPS-1018).
   "recruitment.api.channels.pre_offer.upload_pre_offer_file",
+  // "Couldn't find a relevant job" page: the settings it needs, and the resume drop into the Unassigned Candidate Pool (cn-recruitment, PWHR-3059).
+  // Both need a Candidate Portal session; the drop is POST-only and refused while the page is off in Recruitment Settings.
+  "recruitment.api.unassigned_candidate.get_pool_config",
+  "recruitment.api.unassigned_candidate.submit_resume",
   // Job offer and DPDP consent (reviewed OPS-15). Each needs the signed offer token,
   // desk permission or, for the PDF and culture book, the owning candidate's session;
   // get_rejection_reasons is public master data. #1688 added released-offer filters
@@ -161,6 +165,7 @@ const POST_ONLY_METHODS = new Set([
   "recruitment.api.channels.careers.upload_application_file",
   // Pre-offer form file upload (Action Center): session, owner of the applicant, Attach fields of that form only (OPS-1018).
   "recruitment.api.channels.pre_offer.upload_pre_offer_file",
+  "recruitment.api.unassigned_candidate.submit_resume",
   "recruitment.api.candidate_raise_request.create_raise_request",
   "recruitment.api.channels.pre_offer.submit_application",
   ...["respond", "respond_my_proposal"].map(name => `recruitment.api.ctc_proposal_portal.${name}`),

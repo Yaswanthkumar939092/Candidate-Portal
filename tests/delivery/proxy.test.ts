@@ -240,6 +240,7 @@ const READ_METHODS_PORTAL = [
   "recruitment.api.candidate_portal.get_link_field_options",
   "recruitment.api.onboarding_dashboard.get_dashboard",
   "recruitment.api.onboarding_files.download_my_onboarding_file",
+  "recruitment.api.unassigned_candidate.get_pool_config",
 ];
 const WRITE_METHODS_PORTAL = [
   "recruitment.api.candidate_auth.change_password",
@@ -258,6 +259,7 @@ const WRITE_METHODS_PORTAL = [
   "recruitment.api.direct_applicant_portal.upload_my_file",
   "recruitment.api.employee_onboarding.update_onboarding_details",
   "recruitment.api.onboarding_files.upload_my_onboarding_file",
+  "recruitment.api.unassigned_candidate.submit_resume",
 ];
 
 it.each(READ_METHODS_PORTAL)("proxies the portal read %s", async (method) => {
@@ -295,6 +297,8 @@ it.each([
   "recruitment.api.candidate_raise_request._own_email",
   "recruitment.api.candidate_raise_request.list_request_types",
   "recruitment.api.candidate_raise_request.enabled_request_types",
+  "recruitment.api.unassigned_candidate.assign_to_opening",
+  "recruitment.api.unassigned_candidate.parse_profile_resume",
 ])("denies the neighbour %s of a portal method", async (method) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied(`http://portal/backend/api/method/${method}`, { method: "POST", headers: { cookie: "candidate_portal_session=placeholder" } });
