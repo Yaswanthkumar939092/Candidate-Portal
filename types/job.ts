@@ -85,6 +85,8 @@ export interface ApplicationField {
   editability: string;
   /** Minimum Value from Job Applicant Profile Settings; 0 = none (JAF-1). */
   min_value?: number;
+  /** Digits from Job Applicant Profile Settings: a filled value must be exactly this many digits; 0 = none (JDR-1). */
+  digits?: number;
   /** Mask in Review from Job Applicant Profile Settings: 1 = show only the last 4 characters (JAF-4). */
   mask?: number;
   value?: string;
