@@ -42,33 +42,46 @@ interface AmountInputProps extends Omit<React.ComponentProps<typeof Input>, "typ
   value: string | number | null | undefined;
   onValueChange: (value: string) => void;
   words?: string;
+  /** Rendered inside the input's box (e.g. a status icon), so it stays centred on the input, not on the words line. */
+  adornment?: React.ReactNode;
 }
 
-/** Controlled numeric text input that shows Indian grouping without leaking separators to form state. */
-export function AmountInput({ value, onValueChange, words, className, ...props }: AmountInputProps) {
+/**
+ * Controlled numeric text input that shows Indian grouping without leaking separators to form state.
+ * The amount in words is printed below the input, always visible while the value has a reading
+ * (JAF-2, docs/spec/features/job-application-form-fixes.md).
+ */
+export function AmountInput({ value, onValueChange, words, adornment, className, id, ...props }: AmountInputProps) {
   const rawValue = value === null || value === undefined ? "" : normalizeAmountInput(String(value));
   const formatted = formatIndianAmount(rawValue);
   const amountInWords = words ?? formatIndianAmountInWords(rawValue);
+  const generatedId = React.useId();
+  const wordsId = `${id ?? generatedId}-words`;
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div className="relative">
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-semibold text-muted-foreground">
-            ₹
-          </span>
-          <Input
-            {...props}
-            type="text"
-            inputMode="decimal"
-            value={formatted}
-            onChange={(event) => onValueChange(normalizeAmountInput(event.target.value))}
-            className={cn("pl-8", className)}
-          />
-        </div>
-      </TooltipTrigger>
-      {amountInWords && <TooltipContent side="top">{amountInWords}</TooltipContent>}
-    </Tooltip>
+    <div className="space-y-1">
+      <div className="relative">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-semibold text-muted-foreground">
+          ₹
+        </span>
+        <Input
+          {...props}
+          id={id}
+          type="text"
+          inputMode="decimal"
+          value={formatted}
+          onChange={(event) => onValueChange(normalizeAmountInput(event.target.value))}
+          aria-describedby={amountInWords ? wordsId : props["aria-describedby"]}
+          className={cn("pl-8", className)}
+        />
+        {adornment}
+      </div>
+      {amountInWords && (
+        <p id={wordsId} aria-live="polite" data-testid="amount-in-words" className="text-xs text-muted-foreground">
+          {amountInWords}
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -142,6 +142,12 @@ export const draftJobApplicantService = {
   },
 };
 
+export interface ApplyEligibility {
+  can_apply: boolean;
+  reason: string | null;
+  message: string | null;
+}
+
 export const jobApplicationService = {
   // ✅ Submit job application (status: "Draft" or "Open")
   submitApplication: async (
@@ -165,6 +171,20 @@ export const jobApplicationService = {
       form_data: payload.form_data,
     })) as { receipt: string; status: string };
     return { status: response.status, name: response.receipt, source: "careers" };
+  },
+
+  // Whether the signed-in candidate may apply at all (cn-recruitment careers.get_apply_eligibility):
+  // a current or former employee may be barred by Recruitment Settings. Asked when the careers form
+  // opens so the reason shows before the candidate fills it in (JAF-8).
+  getApplyEligibility: async (): Promise<ApplyEligibility> => {
+    const res = (await FrappeAPI.get("recruitment.api.channels.careers.get_apply_eligibility", {})) as
+      | Partial<ApplyEligibility>
+      | undefined;
+    return {
+      can_apply: res?.can_apply !== false,
+      reason: res?.reason ?? null,
+      message: res?.message ?? null,
+    };
   },
 
   // Keep what the candidate has entered so far as a Draft Job Applicant (OPS-1098). Not for campus invites.
@@ -225,6 +245,9 @@ export const jobApplicationService = {
         child_fields: field.columns ?? field.table_fields,
         value: saved[field.reference_name] ?? field.value,
         stage_requirement: field.stage_requirement,
+        // Value rules configured per field in Job Applicant Profile Settings (JAF-1, JAF-4).
+        min_value: Number(field.min_value) || 0,
+        mask: field.mask ? 1 : 0,
       }));
 
       return { fields };

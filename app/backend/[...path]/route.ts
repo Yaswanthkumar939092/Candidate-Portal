@@ -97,6 +97,10 @@ const ALLOWED_METHODS = new Set([
   // #1688 (OPS-508). Each checks the session candidate's identity.
   ...["get_saved_job_openings", "toggle_saved_job_opening", "get_draft", "delete_draft"].map(name => `recruitment.api.channels.careers.${name}`),
   "recruitment.api.draft_application.get_job_applicant",
+  // Apply eligibility (current / former employee barred by Recruitment Settings): GET, Candidate Portal
+  // session (candidate_required), answers only for the session candidate, returns
+  // {can_apply, reason, message} and no other data. Reviewed at cn-recruitment e3e2f45 (JAF-10).
+  "recruitment.api.channels.careers.get_apply_eligibility",
   // Resume and other Attach fields on the careers application form: Candidate Portal session,
   // POST only, field must be on the careers form (cn-recruitment, OPS-1018). Frappe's generic upload_file stays blocked.
   "recruitment.api.channels.careers.upload_application_file",

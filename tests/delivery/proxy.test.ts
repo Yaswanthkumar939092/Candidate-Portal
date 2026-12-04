@@ -362,3 +362,18 @@ it.each(["GET", "POST", "PUT", "DELETE"])("still denies the generic Candidate Ra
     headers: { cookie: "candidate_portal_session=placeholder" },
   });
 });
+
+// Spec: JAF-10 (docs/spec/features/job-application-form-fixes.md#jaf-10)
+it("proxies the candidate's own apply eligibility read", async () => {
+  vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
+  const method = "recruitment.api.channels.careers.get_apply_eligibility";
+  const res = await callProxy(`http://portal/backend/api/method/${method}`, { headers: { cookie: "candidate_portal_session=placeholder" } });
+  expect(res.status).toBe(200);
+  expect(lastCall?.url).toBe(`http://frappe:8000/api/method/${method}`);
+});
+
+it("does not open apply eligibility's neighbours", async () => {
+  vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
+  await expectDenied("http://portal/backend/api/method/recruitment.api.channels.careers.get_apply_eligibilityx");
+  await expectDenied("http://portal/backend/api/method/recruitment.api.channels.careers.get_apply_restriction");
+});

@@ -1071,17 +1071,15 @@ export function DynamicFieldRenderer<T extends FormField>({
             <span className="text-destructive">*</span>
           )}
         </Label>
-        <div className="relative">
-          <AmountInput
-            value={value as string | number | null | undefined}
-            onValueChange={onChange}
-            onBlur={onBlur}
-            placeholder={fieldForRender.label}
-            disabled={disabled || isReadOnly}
-            className={baseClass}
-          />
-          <FieldStatusTooltip field={fieldForRender} value={value} error={error} disabled={disabled} />
-        </div>
+        <AmountInput
+          value={value as string | number | null | undefined}
+          onValueChange={onChange}
+          onBlur={onBlur}
+          placeholder={fieldForRender.label}
+          disabled={disabled || isReadOnly}
+          className={baseClass}
+          adornment={<FieldStatusTooltip field={fieldForRender} value={value} error={error} disabled={disabled} />}
+        />
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
     );

@@ -83,6 +83,10 @@ export interface ApplicationField {
   ctq: number;
   visibility: string;
   editability: string;
+  /** Minimum Value from Job Applicant Profile Settings; 0 = none (JAF-1). */
+  min_value?: number;
+  /** Mask in Review from Job Applicant Profile Settings: 1 = show only the last 4 characters (JAF-4). */
+  mask?: number;
   value?: string;
   table_fields?: any[];
   columns?: any[];

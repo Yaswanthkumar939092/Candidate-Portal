@@ -104,6 +104,20 @@ export const useRefreshDrafts = () => {
   return useCallback(() => refreshDraftsCache(queryClient), [queryClient]);
 };
 
+/**
+ * Whether the signed-in candidate may apply (JAF-8). A failed call means "may apply": the server
+ * still refuses at submit, with the reason, so a network blip never blocks the form.
+ */
+export const useApplyEligibility = (enabled: boolean) => {
+  return useQuery({
+    queryKey: ["apply-eligibility"],
+    queryFn: jobApplicationService.getApplyEligibility,
+    enabled,
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
 export const useCreateJobApplicant = () => {
   const queryClient = useQueryClient();
   return useMutation<SubmitApplicationResponse, Error, SubmitApplicationPayload>({

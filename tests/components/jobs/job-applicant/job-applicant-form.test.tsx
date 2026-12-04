@@ -58,6 +58,8 @@ vi.mock("@/lib/hooks/useJobOpening", () => ({
   useCreateJobApplicant: () => mockUseCreateJobApplicant(),
   useDeleteDraftJobApplicant: () => mockUseDeleteDraftJobApplicant(),
   useGetDraftJobApplicant: () => mockUseGetDraftJobApplicant(),
+  // Apply eligibility (JAF-8): no answer yet, so the form behaves as before.
+  useApplyEligibility: () => ({ data: undefined }),
 }))
 
 vi.mock("@/components/jobs/job-applicant/job-applicationstep-nav", () => ({

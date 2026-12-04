@@ -367,8 +367,10 @@ export function JobApplicationStep({
           reset({});
           router.push(`${applyJobPath(jobID)}/thank-you`);
         },
-        onError: () => {
-          toast.error("Submission failed. Please try again.");
+        onError: (err: unknown) => {
+          // The server's reason (e.g. an apply restriction) when it gave one (JAF-9).
+          const message = err instanceof Error && err.message ? err.message : "Submission failed. Please try again.";
+          toast.error(message);
         },
       });
       return;

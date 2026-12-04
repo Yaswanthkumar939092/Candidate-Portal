@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useJobApp } from "@/lib/contexts/job-application-context";
+import { formatStepLabel } from "@/lib/utils/job-application-display";
 
 interface JobApplicationStepNavProps {
   currentStep: number;
@@ -36,7 +37,7 @@ export function JobApplicationStepNav({
   const steps = [
     ...tabs.map((t: { tab: string }) => ({
       key: t.tab.toLowerCase().replace(/\s+/g, "_"),
-      label: t.tab,
+      label: formatStepLabel(t.tab),
     })),
     { key: "review", label: "Review & Submit" },
   ];

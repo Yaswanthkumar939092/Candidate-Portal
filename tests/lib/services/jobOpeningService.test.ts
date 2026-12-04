@@ -225,7 +225,9 @@ describe("JobOpening Services", () => {
           reqd: 1,
           is_mandatory: 1,
           tab_label: "Sec 1",
-          section_label: "Details"
+          section_label: "Details",
+          min_value: 0,
+          mask: 0
         }
       ]);
       expect(FrappeAPI.get).toHaveBeenCalledWith("recruitment.api.v1.candidate.get_application_fields", {

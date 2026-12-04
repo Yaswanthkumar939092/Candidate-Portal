@@ -193,8 +193,8 @@ describe("JobApplicationReviewStep", () => {
       screen.queryByText("Please complete all steps before submitting."),
     ).toBeNull();
 
-    // Verify summaries
-    expect(screen.getByText("Jane Doe jane@example.com")).toBeTruthy();
+    // Verify summaries (values joined by " · ", JAF-4)
+    expect(screen.getByText("Jane Doe · jane@example.com")).toBeTruthy();
     expect(screen.getByText("2 Experience Added")).toBeTruthy();
 
     // Expand Personal Info tab
@@ -605,5 +605,125 @@ describe("JobApplicationReviewStep", () => {
     ).toBeTruthy();
 
     expect(toast.error).toHaveBeenCalledWith("Please complete all required fields before submitting.");
+  });
+
+  // ── docs/spec/features/job-application-form-fixes.md ──────────────────────
+  // min_value / mask as configured in Job Applicant Profile Settings and sent by the field list.
+  const fixTabs = [
+    {
+      tab: "personal_details_emp_lead_section",
+      sections: [
+        {
+          section: "personal_details_emp_lead_section",
+          fields: [
+            { fieldname: "custom_aadhaar_number", label: "Aadhaar Number", fieldtype: "Data", mask: 1 },
+            { fieldname: "custom_pan_number", label: "PAN Number", fieldtype: "Data", mask: 1 },
+            { fieldname: "date_of_birth", label: "Date of Birth", fieldtype: "Date" },
+          ],
+        },
+      ],
+    },
+    {
+      tab: "Salary Expectation",
+      sections: [
+        {
+          section: "Details",
+          fields: [
+            { fieldname: "custom_current_ctc", label: "Current CTC", fieldtype: "Data", reqd: 1, min_value: 100000 },
+          ],
+        },
+      ],
+    },
+  ];
+  const fixData = (ctc: string) => ({
+    personal_details_emp_lead_section: {
+      custom_aadhaar_number: "956567826901",
+      custom_pan_number: "PLJPS5203Q",
+      date_of_birth: "2001-10-12",
+    },
+    salary_expectation: { custom_current_ctc: ctc },
+  });
+  const renderFix = (ctc: string, extra: Record<string, unknown> = {}) => {
+    vi.mocked(useJobApp).mockReturnValue({ tabs: fixTabs, stepData: fixData(ctc) } as any);
+    return render(
+      <JobApplicationReviewStep
+        completedSteps={new Set()}
+        goToStep={mockGoToStep}
+        onPrev={mockOnPrev}
+        jobID="job-123"
+        {...extra}
+      />,
+    );
+  };
+  const acceptDeclaration = () => fireEvent.click(screen.getByRole("checkbox"));
+
+  // Spec: JAF-3
+  it("shows humanised step names", () => {
+    renderFix("500000");
+    expect(screen.getByRole("button", { name: /^Personal Details Emp Lead/ })).toBeTruthy();
+    expect(screen.queryByText("personal_details_emp_lead_section")).toBeNull();
+  });
+
+  // Spec: JAF-4
+  it("shows a formatted summary", () => {
+    renderFix("500000");
+    expect(screen.getByText("XXXXXXXX6901 · XXXXXX203Q · 12-10-2001")).toBeTruthy();
+    expect(screen.getByText("₹5,00,000")).toBeTruthy();
+    // The candidate's own identity numbers are shown in full once expanded.
+    fireEvent.click(screen.getByRole("button", { name: /^Personal Details Emp Lead/ }));
+    expect(screen.getByText("956567826901")).toBeTruthy();
+    expect(screen.getByText("12-10-2001")).toBeTruthy();
+  });
+
+  // Spec: JAF-5
+  it("keeps the title and summary as separate, wrapping elements", () => {
+    renderFix("500000");
+    const title = screen.getAllByTestId("review-row-title")[0];
+    const summary = screen.getAllByTestId("review-row-summary")[0];
+    expect(title.className).toContain("break-words");
+    expect(title.className).toContain("min-w-0");
+    expect(title.className).not.toContain("truncate");
+    expect(summary.className).toContain("min-w-0");
+    expect(summary.className).toContain("truncate");
+    expect(title.parentElement?.className).toContain("flex-col");
+    expect(title.parentElement?.className).toContain("sm:flex-row");
+  });
+
+  // Spec: JAF-6
+  it("blocks submit while a value is under its configured minimum", async () => {
+    renderFix("400");
+    acceptDeclaration();
+    expect(screen.getByText("Please complete or correct these fields before submitting.")).toBeTruthy();
+    expect(screen.getByText(/Current CTC must be at least ₹1,00,000/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Submit Application/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Salary Expectation" }));
+    expect(mockGoToStep).toHaveBeenCalledWith(1);
+  });
+
+  it("allows submit once the value meets the minimum", async () => {
+    renderFix("100000");
+    acceptDeclaration();
+    expect(screen.queryByText(/must be at least/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Submit Application/ })).not.toBeDisabled();
+  });
+
+  // Spec: JAF-8
+  it("shows the apply restriction and disables submit", () => {
+    renderFix("500000", { applyBlockedMessage: "You have already joined the organization." });
+    acceptDeclaration();
+    expect(screen.getByRole("alert")).toHaveTextContent("You have already joined the organization.");
+    expect(screen.getByRole("button", { name: /Submit Application/ })).toBeDisabled();
+  });
+
+  // Spec: JAF-9
+  it("shows the server message when submit fails", async () => {
+    renderFix("500000");
+    acceptDeclaration();
+    fireEvent.click(screen.getByRole("button", { name: /Submit Application/ }));
+    await waitFor(() => expect(mockCreateApplicantMutate).toHaveBeenCalled());
+    const callbacks = mockCreateApplicantMutate.mock.calls[0][1];
+    callbacks.onError(new Error("As a former employee, you can view open jobs but cannot apply for them here."));
+    expect(toast.error).toHaveBeenCalledWith("As a former employee, you can view open jobs but cannot apply for them here.");
+    expect(await screen.findByText("As a former employee, you can view open jobs but cannot apply for them here.")).toBeTruthy();
   });
 });
