@@ -5,7 +5,11 @@
  * scoped to the job-application flow so the two can evolve independently.
  *
  * Currently validates:
- *  • Phone / mobile / contact number fields → must be exactly 10 digits
+ *  • A field's configured digit count (`digits`, Job Applicant Profile Settings
+ *    → VALUE RULES) → a filled value must be exactly that many digits (JDR-2,
+ *    docs/spec/features/job-application-digits-rule.md)
+ *  • Phone / mobile / contact number fields with no configured digit count →
+ *    must be exactly 10 digits (the older guess by name, kept as the fallback)
  *  • A field's configured minimum (`min_value`, Job Applicant Profile Settings
  *    → VALUE RULES) → a filled value must be a number at least that (JAF-1,
  *    docs/spec/features/job-application-form-fixes.md)
@@ -32,6 +36,8 @@ export interface JobAppField {
   hidden?: number | boolean;
   /** Configured minimum; 0 or absent = none. */
   min_value?: number;
+  /** Configured exact digit count; 0 or absent = none. */
+  digits?: number;
   stage_requirement?: {
     fieldname: string;
     doctype: string;
@@ -42,6 +48,9 @@ export interface JobAppField {
 // ─── Regex patterns ───────────────────────────────────────────────────────────
 
 const PHONE_REGEX = /^\d{10}$/;
+// Ignored when counting digits: how people group a number they type. Same rule as
+// the server (cn-recruitment _common._has_digits).
+const DIGIT_GROUPING = /[\s\-.()]/g;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -64,6 +73,12 @@ function isPhoneField(fieldname: string, label: string): boolean {
     nameLower.includes("contactnumber") ||
     nameLower.includes("contact_number")
   );
+}
+
+/** Whether `value` is exactly `count` digits once spaces, hyphens, dots and brackets are dropped. */
+export function hasExactDigits(value: string, count: number): boolean {
+  const digits = value.replace(DIGIT_GROUPING, "");
+  return digits.length === count && /^[0-9]+$/.test(digits);
 }
 
 // A typed amount once separators and spaces are gone: an optional leading currency
@@ -102,8 +117,17 @@ export function validateJobAppField(
     return null;
   }
 
-  // ── Phone / mobile validation ───────────────────────────────────────────
-  if (
+  // ── Configured digit count (Job Applicant Profile Settings) ─────────────
+  const digits = Number(field.digits) || 0;
+  if (digits > 0) {
+    if (!hasExactDigits(normalizedValue, digits)) {
+      return {
+        type: "digits",
+        message: `${field.label || field.fieldname} must be exactly ${digits} digits`,
+      };
+    }
+  } else if (
+    // ── Phone / mobile guessed by name: only when nothing is configured ──
     isPhoneField(field.fieldname, field.label) &&
     !PHONE_REGEX.test(normalizedValue)
   ) {

@@ -247,6 +247,7 @@ export const jobApplicationService = {
         stage_requirement: field.stage_requirement,
         // Value rules configured per field in Job Applicant Profile Settings (JAF-1, JAF-4).
         min_value: Number(field.min_value) || 0,
+        digits: Number(field.digits) || 0,
         mask: field.mask ? 1 : 0,
       }));
 

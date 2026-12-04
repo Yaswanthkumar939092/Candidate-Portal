@@ -83,6 +83,15 @@ type OverrideComponentProps = {
 
 // ─── Internal Wrappers ────────────────────────────────────────────────────────
 
+// A value the form loaded (saved draft, account pre-fill) fires no change, so each
+// field also reads its rules off its own current value: an invalid loaded value shows
+// its message at once instead of a "filled" tick (JDR-3). Empty values stay quiet until
+// Next Step, as before. Done here, where the field already watches only its own value,
+// so a keystroke re-checks that one field, not the whole step.
+function useLoadedValueError(field: JobField, value: unknown) {
+  return useMemo(() => validateJobAppField(field, value)?.message, [field, value]);
+}
+
 const FieldWrapper = ({
   field,
   control,
@@ -95,13 +104,14 @@ const FieldWrapper = ({
     control,
     name: field.fieldname,
   });
+  const loadedError = useLoadedValueError(field, value);
 
   return (
     <DynamicFieldRenderer
       field={field}
       value={value}
       onChange={handleChange}
-      error={error}
+      error={error || loadedError}
       disabled={!!field.read_only}
       onAttachChange={handleFileUpload}
       overrides={fieldOverrides}
@@ -120,12 +130,14 @@ const TableFieldWrapper = ({
     control,
     name: field.fieldname,
   });
+  const loadedError = useLoadedValueError(field, value);
+  const shownError = error || loadedError;
 
   return (
     <div className="md:col-span-full">
-      {error && (
+      {shownError && (
         <div className="mb-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3">
-          <p className="text-sm font-medium text-destructive">{error}</p>
+          <p className="text-sm font-medium text-destructive">{shownError}</p>
         </div>
       )}
       <JobApplicationTableField

@@ -227,6 +227,7 @@ describe("JobOpening Services", () => {
           tab_label: "Sec 1",
           section_label: "Details",
           min_value: 0,
+          digits: 0,
           mask: 0
         }
       ]);

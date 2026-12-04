@@ -51,6 +51,8 @@ export interface FormField {
   mandatory_depends_on?: string;
   value?: unknown;
   exclude_values?: string[];
+  /** Configured exact digit count (Job Applicant Profile Settings); 0/absent = none. */
+  digits?: number;
 }
 
 export interface FieldRendererProps<T extends FormField> {
@@ -152,6 +154,11 @@ function isPhoneField(field: FormField) {
   );
 }
 
+/** How many digits the phone input takes: the configured count, else 10 (JDR-4). */
+function phoneLength(field: FormField) {
+  return Number(field.digits) > 0 ? Number(field.digits) : 10;
+}
+
 function isPincodeField(field: FormField) {
   const label = field.label.toLowerCase();
   const fieldname = field.fieldname.toLowerCase();
@@ -217,7 +224,7 @@ function normalizeInputValue(field: FormField, rawValue: string) {
   }
 
   if (isPhoneField(field)) {
-    return rawValue.replace(/\D/g, "").slice(0, 10);
+    return rawValue.replace(/\D/g, "").slice(0, phoneLength(field));
   }
 
   if (isPincodeField(field)) {
@@ -407,7 +414,7 @@ function FieldInput({
           disabled={disabled || !!field.read_only}
           className={inputClass}
           inputMode="numeric"
-          maxLength={10}
+          maxLength={phoneLength(field)}
         />
       </div>
     );
