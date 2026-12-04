@@ -19,16 +19,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useFileUpload } from "@/lib/hooks/useFileUpload"
+import { FALLBACK_REQUEST_TYPES, type RequestTypeOption } from "@/lib/action-center-labels"
 
 interface RaiseRequestDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** May return a promise: the dialog stays open, with the text kept, until it resolves. */
   onSubmit?: (data: {
     requestType: string
     description: string
-    attachment: string
-  }) => void
+    file: File | null
+  }) => void | Promise<void>
+  /** The types HR offers (Candidate Request Type). Defaults to the built-in list. */
+  requestTypes?: RequestTypeOption[]
+  /** True while the types are still loading. */
+  requestTypesLoading?: boolean
 }
 
 /**
@@ -44,21 +49,23 @@ export function RaiseRequestDialog({
   open,
   onOpenChange,
   onSubmit,
+  requestTypes = FALLBACK_REQUEST_TYPES,
+  requestTypesLoading = false,
 }: RaiseRequestDialogProps) {
+  const noRequestTypes = !requestTypesLoading && requestTypes.length === 0
   const [requestType, setRequestType] = useState("")
   const [description, setDescription] = useState("")
-  const [attachment, setAttachment] = useState("") // ✅ URL store hoga
+  const [attachment, setAttachment] = useState<File | null>(null)
   const [fileName, setFileName] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
-  const uploadMutation = useFileUpload()
-
   const resetForm = () => {
     setRequestType("")
     setDescription("")
-    setAttachment("")
+    setAttachment(null)
+    setFileName("")
     setError(null)
   }
 
@@ -76,10 +83,10 @@ export function RaiseRequestDialog({
     setError(null)
 
     try {
-      onSubmit?.({
+      await onSubmit?.({
         requestType,
         description: description.trim(),
-        attachment,
+        file: attachment,
       })
       resetForm()
       onOpenChange(false)
@@ -93,7 +100,7 @@ export function RaiseRequestDialog({
 
   const handleFileUpload = (file: File | null) => {
     if (!file) {
-      setAttachment("")
+      setAttachment(null)
       setFileName("")
       return
     }
@@ -104,18 +111,14 @@ export function RaiseRequestDialog({
       setError("File size must be less than 5MB")
       return
     }
+    if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) {
+      setError("Only PDF, PNG or JPG files can be attached")
+      return
+    }
 
+    // The file is sent with the request itself; nothing is uploaded before Submit.
     setFileName(file.name)
-
-    uploadMutation.mutate(file, {
-      onSuccess: (data: { file_url: string }) => {
-        setAttachment(data.file_url) // ✅ payload ke liye URL
-      },
-      onError: (err: Error) => {
-        console.error(err)
-        setError("File upload failed")
-      },
-    })
+    setAttachment(file)
   }
   return (
     <Dialog
@@ -139,21 +142,35 @@ export function RaiseRequestDialog({
             <Label htmlFor="req-type" className="text-[14px] font-medium text-[#344054] dark:text-slate-300">
               Request Type <span className="text-[#F04438]">*</span>
             </Label>
-            <Select value={requestType} onValueChange={setRequestType}>
+            <Select
+              value={requestType}
+              onValueChange={setRequestType}
+              disabled={requestTypesLoading || noRequestTypes}
+            >
               <SelectTrigger id="req-type" className="w-full text-slate-600 outline-none rounded-lg h-11 border-slate-200 dark:border-slate-800 focus:ring-4 focus:ring-slate-100 shadow-xs px-3.5">
-                <SelectValue placeholder="Select request type" />
+                <SelectValue
+                  placeholder={
+                    requestTypesLoading
+                      ? "Loading request types…"
+                      : noRequestTypes
+                        ? "No request types available"
+                        : "Select request type"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="general">General</SelectItem>
-                <SelectItem value="document">Document Request</SelectItem>
-                <SelectItem value="leave">Leave Request</SelectItem>
-                <SelectItem value="salary">Salary Related</SelectItem>
-                <SelectItem value="joining_date">
-                  Extension of Joining Date
-                </SelectItem>
-                <SelectItem value="other">Other</SelectItem>
+                {requestTypes.map((type) => (
+                  <SelectItem key={type.value} value={type.value}>
+                    {type.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
+            {noRequestTypes && (
+              <p className="text-[13px] text-[#475467] dark:text-slate-400">
+                No request types are set up yet. Please contact HR.
+              </p>
+            )}
           </div>
 
           {/* Description */}
@@ -165,6 +182,7 @@ export function RaiseRequestDialog({
               id="req-description"
               placeholder="Please describe your request in detail..."
               rows={10}
+              maxLength={2000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="resize-none rounded-lg border border-slate-200 dark:border-slate-800 outline-none p-3.5 text-sm placeholder:text-slate- focus:ring-4 focus:ring-slate-100 shadow-xs"
@@ -206,7 +224,7 @@ export function RaiseRequestDialog({
         or drag and drop
       </p>
       <p className="text-xs text-[#667085] dark:text-slate-400 font-medium">
-        SVG, PNG, JPG or PDF (max. 5MB)
+        PNG, JPG or PDF (max. 5MB)
       </p>
     </div>
   </div>
@@ -229,7 +247,7 @@ export function RaiseRequestDialog({
         className="text-muted-foreground hover:text-destructive font-medium text-xs whitespace-nowrap flex-shrink-0"
         onClick={(e) => {
           e.stopPropagation()
-          setAttachment("")
+          setAttachment(null)
           setFileName("")
         }}
       >

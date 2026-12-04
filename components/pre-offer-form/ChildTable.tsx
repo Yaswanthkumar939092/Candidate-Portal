@@ -38,6 +38,8 @@ interface PreOfferTableFieldProps {
   value: unknown;
   onChange: (value: unknown) => void;
   onAttachChange?: (fieldname: string) => (url: string | null) => void;
+  /** Stores a file for a column and returns its URL (the pre-offer session upload). */
+  upload?: (file: File, fieldname: string) => Promise<{ file_url: string }>;
   className?: string;
 }
 
@@ -70,6 +72,7 @@ export function PreOfferTableField({
   value,
   onChange,
   onAttachChange,
+  upload,
   className,
 }: PreOfferTableFieldProps) {
   const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
@@ -146,6 +149,8 @@ export function PreOfferTableField({
           required={!!(cellField.reqd)}
           value={cellValue as string}
           onChange={(url) => handleCellChange(rowIndex, cellField.fieldname, url ?? "")}
+          upload={upload ? (file) => upload(file, cellField.fieldname) : undefined}
+          accept={upload ? ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg" : undefined}
           disabled={disabled || !!cellField.read_only}
           error={error}
           className={cellClassName}
@@ -165,6 +170,8 @@ export function PreOfferTableField({
           required={!!(cellField.reqd)}
           value={cellValue as string}
           onChange={(url) => handleCellChange(rowIndex, cellField.fieldname, url ?? "")}
+          upload={upload ? (file) => upload(file, cellField.fieldname) : undefined}
+          accept={upload ? ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg" : undefined}
           disabled={disabled || !!cellField.read_only}
           error={error}
           className={cellClassName}

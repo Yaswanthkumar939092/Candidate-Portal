@@ -5,17 +5,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import React from "react"
 import { RaiseRequestDialog } from "@/components/action-center/raise-request-dialog"
-import { useFileUpload } from "@/lib/hooks/useFileUpload"
-
-// ─── Mock useFileUpload (uses useMutation internally) ──────────────
-vi.mock("@/lib/hooks/useFileUpload", () => ({
-  useFileUpload: vi.fn(() => ({
-    mutate: vi.fn(),
-    isPending: false,
-    isError: false,
-    isSuccess: false,
-  })),
-}))
 
 // ─── Mock UI components ────────────────────────────────────────────
 vi.mock("@/components/ui/dialog", () => ({
@@ -49,9 +38,10 @@ vi.mock("@/components/ui/label", () => ({
 }))
 
 vi.mock("@/components/ui/textarea", () => ({
-  Textarea: ({ placeholder, value, onChange, id }: any) => (
+  Textarea: ({ placeholder, value, onChange, id, maxLength }: any) => (
     <textarea
       id={id}
+      maxLength={maxLength}
       placeholder={placeholder}
       value={value}
       onChange={onChange}
@@ -60,10 +50,11 @@ vi.mock("@/components/ui/textarea", () => ({
 }))
 
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ children, value, onValueChange }: any) => (
+  Select: ({ children, value, onValueChange, disabled }: any) => (
     <select 
        data-testid="select-mock" 
        value={value} 
+       disabled={disabled}
        onChange={(e) => onValueChange(e.target.value)}
     >
        {children}
@@ -89,7 +80,7 @@ type OnOpenChange = (open: boolean) => void
 type OnSubmit = (data: {
   requestType: string
   description: string
-  attachment: string
+  file: File | null
 }) => void
 
 // ─── Typed mock factories ──────────────────────────────────────────
@@ -177,7 +168,7 @@ describe("RaiseRequestDialog – UI (open)", () => {
 
   it("renders file type restrictions text", () => {
     renderDialog()
-    expect(screen.getByText(/SVG, PNG, JPG or PDF/i)).toBeTruthy()
+    expect(screen.getByText(/PNG, JPG or PDF/i)).toBeTruthy()
   })
 
   it("renders Cancel button", () => {
@@ -352,11 +343,6 @@ describe("RaiseRequestDialog – Cancel & Reset", () => {
 describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    // Initialize basic operational mock return
-    ;(useFileUpload as any).mockReturnValue({
-      mutate: vi.fn(),
-      isPending: false
-    })
   })
 
   it("successfully achieves total submission flow with internal validations complete", async () => {
@@ -379,7 +365,7 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
       expect(onSubmit).toHaveBeenCalledWith({
          requestType: "leave",
          description: "Vaca days requested.",
-         attachment: ""
+         file: null
       })
     })
   })
@@ -403,44 +389,109 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     })
   })
 
-  it("manages precise hook dispatch handlers for positive and terminal file uploads", async () => {
-    // Intercept mutation configurations to capture explicit runtime hooks inside handleFileUpload
-    let optionsBucket: any = null
-    const mutateSpy = vi.fn((file: File, opt: any) => {
-       optionsBucket = opt
-    })
-    ;(useFileUpload as any).mockReturnValue({ mutate: mutateSpy, isPending: false })
-    
-    const { container } = renderDialog()
-    
-    // 1. Locate hidden raw file trigger and append asset (Exercising Line 179 logic)
+  it("keeps a valid file locally and sends it with the request on Submit", async () => {
+    const onSubmit = mockOnSubmit()
+    const { container } = renderDialog({ onSubmit })
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
     const fakeFile = new File(["sample"], "mock_invoice.pdf", { type: "application/pdf" })
-    
+
     fireEvent.change(fileInput, { target: { files: [fakeFile] } })
-    
-    expect(mutateSpy).toHaveBeenCalled()
-    expect(optionsBucket).toBeTruthy()
-    
-    // 2. Synchronously simulate successful mutation arrival -> Satisfies Line 103-106!
-    optionsBucket.onSuccess({ file_url: "https://s3.bucket.com/asset123" })
-    
-    // Verify accurate rendering of persistent attachments list (Line 208-213)
+
     await waitFor(() => {
       expect(screen.getByText("mock_invoice.pdf")).toBeTruthy()
     })
-    
-    // 3. Satisfy the removal vector (Line 214-223 logic)
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "document" } })
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "Need a letter." } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith({
+        requestType: "document",
+        description: "Need a letter.",
+        file: fakeFile,
+      })
+    })
+  })
+
+  it("removes the chosen file when Remove is clicked", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["sample"], "mock_invoice.pdf", { type: "application/pdf" })] },
+    })
+
+    await waitFor(() => expect(screen.getByText("mock_invoice.pdf")).toBeTruthy())
     fireEvent.click(screen.getByText("Remove"))
     expect(screen.queryByText("mock_invoice.pdf")).toBeNull()
-    
-    // 4. Satisfy terminal failure branch logic -> Satisfies Line 107-110!
-    fireEvent.change(fileInput, { target: { files: [fakeFile] } })
-    optionsBucket.onError(new Error("Network Blip"))
-    
-    await waitFor(() => {
-       expect(screen.getByText("File upload failed")).toBeTruthy()
+  })
+
+  it("refuses a file type the server does not accept", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+
+    fireEvent.change(fileInput, {
+      target: { files: [new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" })] },
     })
+
+    await waitFor(() => {
+      expect(screen.getByText("Only PDF, PNG or JPG files can be attached")).toBeTruthy()
+    })
+    expect(screen.queryByText("logo.svg")).toBeNull()
+  })
+
+  it("refuses a file over 5MB", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    const big = new File(["x"], "big.pdf", { type: "application/pdf" })
+    Object.defineProperty(big, "size", { value: 5 * 1024 * 1024 + 1 })
+
+    fireEvent.change(fileInput, { target: { files: [big] } })
+
+    await waitFor(() => {
+      expect(screen.getByText("File size must be less than 5MB")).toBeTruthy()
+    })
+    expect(screen.queryByText("big.pdf")).toBeNull()
+  })
+
+  it("caps the description at the 2000 characters the server accepts", () => {
+    const { container } = renderDialog()
+
+    expect(container.querySelector("textarea")!.getAttribute("maxlength")).toBe("2000")
+  })
+
+  it("stays open and keeps what was typed when the server refuses the request", async () => {
+    const onSubmit = vi.fn().mockRejectedValue(new Error("The file content does not match its type."))
+    const onOpenChange = mockOpenChange()
+    const { container } = renderDialog({ onSubmit, onOpenChange })
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "document" } })
+    const area = container.querySelector("textarea") as HTMLTextAreaElement
+    fireEvent.change(area, { target: { value: "Need a letter." } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() => {
+      expect(screen.getByText("The file content does not match its type.")).toBeTruthy()
+    })
+    expect(area.value).toBe("Need a letter.")
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  })
+
+  it("closes only after the server accepts the request", async () => {
+    let accept: () => void = () => {}
+    const onSubmit = vi.fn().mockReturnValue(new Promise<void>((resolve) => { accept = resolve }))
+    const onOpenChange = mockOpenChange()
+    const { container } = renderDialog({ onSubmit, onOpenChange })
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "general" } })
+    fireEvent.change(container.querySelector("textarea")!, { target: { value: "Hello" } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+
+    accept()
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
   })
 
   it("wipes active state artifacts universally upon external dialog termination", async () => {
@@ -461,16 +512,74 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     })
   })
 
-  it("aborts processing early if an empty payload collection is intercepted", async () => {
-     const mutateSpy = vi.fn()
-     ;(useFileUpload as any).mockReturnValue({ mutate: mutateSpy, isPending: false })
-     
-     const { container } = renderDialog()
-     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
-     
-     // Exercises first branch in handleFileUpload (Line 95-99) -> Passing null
-     fireEvent.change(fileInput, { target: { files: null } })
-     
-     expect(mutateSpy).not.toHaveBeenCalled()
+  it("ignores an empty file selection", async () => {
+    const { container } = renderDialog()
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+
+    fireEvent.change(fileInput, { target: { files: null } })
+
+    expect(screen.queryByText("Remove")).toBeNull()
+  })
+})
+
+
+describe("RaiseRequestDialog – request types from HR (Candidate Request Type)", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const optionLabels = () =>
+    Array.from(screen.getByTestId("select-mock").querySelectorAll("option"))
+      .filter((option) => option.value !== "")
+      .map((option) => option.textContent)
+
+  // Spec: CAND-07-A10.6C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a10-6c)
+  it("offers exactly the types it is given, in order, and submits the chosen value", async () => {
+    const { onSubmit } = renderDialog({
+      requestTypes: [
+        { value: "Bank Details", label: "Bank Details" },
+        { value: "Leave Request", label: "Leave Request" },
+      ],
+    })
+
+    expect(optionLabels()).toEqual(["Bank Details", "Leave Request"])
+    expect(screen.queryByText("Salary Related")).toBeNull()
+
+    fireEvent.change(screen.getByTestId("select-mock"), { target: { value: "Bank Details" } })
+    fireEvent.change(screen.getByPlaceholderText(/describe/i), { target: { value: "Update my bank account" } })
+    fireEvent.click(screen.getByText("Submit Request"))
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({ requestType: "Bank Details", description: "Update my bank account", file: null }),
+    )
+  })
+
+  it("shows proper labels, not the stored codes, for the built-in list", () => {
+    renderDialog()
+    expect(optionLabels()).toEqual([
+      "General",
+      "Document Request",
+      "Leave Request",
+      "Salary Related",
+      "Extension of Joining Date",
+      "Other",
+    ])
+  })
+
+  it("disables the picker and says so while the types load", () => {
+    renderDialog({ requestTypes: [], requestTypesLoading: true })
+    expect(screen.getByTestId("select-mock")).toBeDisabled()
+    expect(screen.getByText("Loading request types…")).toBeTruthy()
+    expect(screen.queryByText(/contact HR/)).toBeNull()
+  })
+
+  // Spec: CAND-07-A10.6D (docs/spec/clauses/07-services-and-hooks.md#cand-07-a10-6d)
+  it("tells the candidate to contact HR when no type is enabled, and still refuses to submit", async () => {
+    const { onSubmit } = renderDialog({ requestTypes: [] })
+    expect(screen.getByTestId("select-mock")).toBeDisabled()
+    expect(screen.getByText("No request types available")).toBeTruthy()
+    expect(screen.getByText("No request types are set up yet. Please contact HR.")).toBeTruthy()
+
+    fireEvent.click(screen.getByText("Submit Request"))
+    expect(await screen.findByText("Request type is required.")).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })

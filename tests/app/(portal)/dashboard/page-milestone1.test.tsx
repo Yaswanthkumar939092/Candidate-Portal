@@ -20,6 +20,9 @@ vi.mock("@/lib/hooks/useDashboard", () => ({
 vi.mock("@/components/home/home-promo", () => ({
   HomePromo: () => <div data-testid="home-promo" />,
 }));
+vi.mock("@/components/home/draft-application-alert", () => ({
+  DraftApplicationAlert: ({ email }: { email: string }) => <div data-testid="draft-alert">{email}</div>,
+}));
 
 import DashboardPage from "@/app/(portal)/dashboard/page";
 
@@ -35,13 +38,27 @@ describe("DashboardPage in milestone 1", () => {
     });
   });
 
-  it("flag off: makes no get_dashboard request and redirects to /open-jobs", () => {
+  it("flag off: makes no get_dashboard request and shows the Home shell", () => {
     flag.enabled = false;
     render(<DashboardPage />);
-    expect(replace).toHaveBeenCalledWith("/open-jobs");
+    expect(replace).not.toHaveBeenCalled();
     const emails = useDashboard.mock.calls.map((c) => c[0]);
     expect(emails.every((e) => e === undefined)).toBe(true);
-    expect(screen.queryByTestId("home-promo")).toBeNull();
+    expect(screen.getByText("Welcome, Synthetic Ay")).toBeInTheDocument();
+    expect(screen.getByTestId("home-promo")).toBeInTheDocument();
+  });
+
+  // Characterization: pins current behaviour, not endorsed.
+  // Spec: CAND-04-A9.7A (docs/spec/clauses/04-dashboard.md#cand-04-a9-7a)
+  it("flag off: the draft alert gets the candidate e-mail and sits under the welcome text, above the promo", () => {
+    flag.enabled = false;
+    render(<DashboardPage />);
+    const alert = screen.getByTestId("draft-alert");
+    expect(alert).toHaveTextContent("synth-a@example.invalid");
+    const welcome = screen.getByText("Welcome, Synthetic Ay");
+    const promo = screen.getByTestId("home-promo");
+    expect(welcome.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(alert.compareDocumentPosition(promo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("flag on: old behaviour, queries the dashboard and does not redirect", () => {

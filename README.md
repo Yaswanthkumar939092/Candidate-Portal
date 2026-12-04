@@ -60,6 +60,7 @@ Configure the following variables in `.env.local`:
 - `FRAPPE_BASE_URL`
 - `FRAPPE_API_KEY`
 - `FRAPPE_API_SECRET`
+- `NEXT_PUBLIC_ENABLE_SMART_MATCH` — set to `true` to show AI Resume / Job Match (public header tab, careers home card, `/ai-match`) and the carry-over of a resume dropped on the public pages into Open Jobs. Unset or any other value hides them, including the resume drop on the public All Open Jobs page. Read at build time: for the Docker image pass it as a build argument (`--build-arg NEXT_PUBLIC_ENABLE_SMART_MATCH=true`, or the `NEXT_PUBLIC_ENABLE_SMART_MATCH` repository variable for the release and UAT image workflows).
 - `NEXT_PUBLIC_SITE_URL`
 
 4. Start the development server:

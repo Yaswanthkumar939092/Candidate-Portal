@@ -9,6 +9,7 @@ import React from "react";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/lib/contexts/auth-context", () => ({ useAuth: vi.fn() }));
 vi.mock("@/lib/hooks/useApplicantStatus", () => ({ useApplicantStatus: vi.fn() }));

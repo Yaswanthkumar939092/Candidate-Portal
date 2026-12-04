@@ -1,5 +1,6 @@
 import type { Profile } from "@/types/database";
 import { frappeApiBase } from "@/lib/frappe-base";
+import { FrappeRequestError } from "@/lib/frappe-error";
 
 const FRAPPE_AUTH_METHOD = "recruitment.api.candidate_auth";
 
@@ -109,6 +110,7 @@ interface FrappeResponse<T> {
   message?: T;
   exc?: string;
   exception?: string;
+  exc_type?: string;
   _server_messages?: string;
 }
 
@@ -133,7 +135,11 @@ async function frappeMethod<T>(method: string, body?: Record<string, unknown>, i
   const text = await response.text();
   const payload = text ? (JSON.parse(text) as FrappeResponse<T>) : {};
   if (!response.ok || payload.exc || payload.exception) {
-    throw new Error(extractFrappeError(payload) || response.statusText || "Frappe request failed");
+    throw new FrappeRequestError(
+      extractFrappeError(payload) || response.statusText || "Frappe request failed",
+      payload.exc_type,
+      response.status,
+    );
   }
 
   return payload.message as T;

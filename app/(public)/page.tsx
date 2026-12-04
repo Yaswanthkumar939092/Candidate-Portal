@@ -6,6 +6,7 @@ import { HomePromo } from "@/components/home/home-promo";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePublicOpenings } from "@/lib/hooks/usePublicOpenings";
 import { BRAND_NAME } from "@/lib/branding";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 
 // Copy taken from hybrowlabs.com (/careers and /about).
 const WHY_FALLBACK = [
@@ -44,7 +45,8 @@ export default function CareersHomePage() {
     <div className="space-y-12">
       <HomePromo fallback={<WhyFallback />} />
 
-      <section className="grid gap-4 md:grid-cols-2">
+      <section className={isSmartMatchEnabled() ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
+        {isSmartMatchEnabled() && (
         <Link href="/ai-match" className="group">
           <Card className="h-full rounded-2xl transition-shadow group-hover:shadow-md">
             <CardContent className="flex items-start gap-4 px-5 py-5">
@@ -61,6 +63,7 @@ export default function CareersHomePage() {
             </CardContent>
           </Card>
         </Link>
+        )}
         <Link href="/jobs" className="group">
           <Card className="h-full rounded-2xl transition-shadow group-hover:shadow-md">
             <CardContent className="flex items-start gap-4 px-5 py-5">

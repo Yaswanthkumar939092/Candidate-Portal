@@ -22,7 +22,7 @@ export function toCardJob(opening: PublicOpening) {
     lower_range: lower,
     upper_range: upper,
     type: opening.employmentType || opening.hiringType,
-    skills: [] as string[],
+    skills: opening.skills,
     custom_qualifications: [] as string[],
     matchPercentage: 0,
     description: opening.description,

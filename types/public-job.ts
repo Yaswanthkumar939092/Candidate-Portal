@@ -39,4 +39,12 @@ export interface PublicOpening {
   salary: { lower: number; upper: number; per: string } | null;
   /** Evergreen = the Job Opening's explicit Evergreen Job tick; stays live for ongoing / bulk hiring. */
   evergreen: boolean;
+  /** Skill names of the opening (Job Opening `custom_skills`); searched by the Open Jobs search box. */
+  skills: string[];
+  /** Cascading location identifiers, searched as location text. */
+  country: string;
+  state: string;
+  city: string;
+  /** Optional opening code from v1 `list_openings`, searched together with opening id. */
+  openingCode?: string;
 }

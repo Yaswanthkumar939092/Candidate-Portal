@@ -16,7 +16,9 @@ vi.mock("@/lib/hooks/useJobOpening", () => ({
   useCreateJobApplicant: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useDeleteDraftJobApplicant: vi.fn(() => ({ mutate: vi.fn() })),
   useGetDraftJobApplicant: () => mockUseGetDraftJobApplicant(),
+  useApplyEligibility: (enabled: boolean) => mockUseApplyEligibility(enabled),
 }))
+const mockUseApplyEligibility = vi.fn()
 
 vi.mock("lucide-react", async () => {
   const actual = await vi.importActual("lucide-react")
@@ -125,6 +127,7 @@ describe("JobApplicationPage", () => {
     vi.clearAllMocks()
     mockUseAuth.mockReturnValue({ user: { email: "test@example.com" } })
     mockUseGetDraftJobApplicant.mockReturnValue({ data: null, isLoading: false })
+    mockUseApplyEligibility.mockReturnValue({ data: undefined })
       ; (jobAppContext.useJobApp as unknown as { mockReturnValue: (val: unknown) => void }).mockReturnValue({
         tabs: mockTabs,
         isLoading: false,
@@ -232,4 +235,37 @@ describe("JobApplicationPage", () => {
   })
 
 
+
+  // Spec: JAF-8 (docs/spec/features/job-application-form-fixes.md#jaf-8)
+  it("shows the apply restriction and disables submit", () => {
+    mockUseApplyEligibility.mockReturnValue({
+      data: { can_apply: false, reason: "joined", message: "You have already joined the organization." },
+    })
+    render(<JobApplicationPage jobID="job-123" />)
+    expect(mockUseApplyEligibility).toHaveBeenCalledWith(true)
+    expect(screen.getByTestId("apply-restriction-banner").textContent).toBe("You have already joined the organization.")
+  })
+
+  it("shows no restriction when the candidate may apply or the check has not answered", () => {
+    mockUseApplyEligibility.mockReturnValue({ data: { can_apply: true, reason: null, message: null } })
+    const { unmount } = render(<JobApplicationPage jobID="job-123" />)
+    expect(screen.queryByTestId("apply-restriction-banner")).toBeNull()
+    unmount()
+    mockUseApplyEligibility.mockReturnValue({ data: undefined })
+    render(<JobApplicationPage jobID="job-123" />)
+    expect(screen.queryByTestId("apply-restriction-banner")).toBeNull()
+  })
+
+  // Spec: JAF-3
+  it("shows a humanised step name in the heading", () => {
+    ; (jobAppContext.useJobApp as unknown as { mockReturnValue: (val: unknown) => void }).mockReturnValue({
+      tabs: [{ tab: "basic_information", sections: [{ section: "basic_information", fields: [] }] }],
+      isLoading: false,
+      stepData: {},
+      setStepData: vi.fn(),
+      initializeAllStepsFromDraft: vi.fn(),
+    })
+    render(<JobApplicationPage jobID="job-123" />)
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Basic Information")
+  })
 })

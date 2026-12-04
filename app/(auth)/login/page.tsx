@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { safeRedirect } from "@/lib/careers/login-redirect";
 import { surveyService } from "@/lib/services/survey";
+import { frappeErrorType } from "@/lib/frappe-error";
 
 export default function LoginPage() {
   return (
@@ -26,6 +27,40 @@ export default function LoginPage() {
   );
 }
 
+/**
+ * Email-OTP-only login, when the Login code request failed and email signup is on:
+ * send a Signup code instead, so verify_otp activates the account and signs in (OPS-1035).
+ *
+ * - No account (DoesNotExistError): request_email_signup_otp creates one.
+ * - Account still "Pending Verification" (a signup code was never entered):
+ *   request_email_signup_otp sends a new Signup code for it. Without this the
+ *   page fell through to /verify-email, which asks for a password that
+ *   OTP-only portals never use.
+ *
+ * Branches on Frappe's exc_type, not on message text, so translated sites
+ * behave the same. A PermissionError from request_otp can also mean a disabled
+ * or locked account; request_email_signup_otp then refuses with a
+ * PermissionError of its own and the original error is shown, so those
+ * candidates still see why they cannot sign in.
+ */
+async function requestSignupOtpInstead(
+  email: string,
+  loginError: unknown,
+): Promise<{ otp_log?: string; purpose?: string }> {
+  const loginErrorType = frappeErrorType(loginError);
+  if (loginErrorType !== "DoesNotExistError" && loginErrorType !== "PermissionError") {
+    throw loginError;
+  }
+  try {
+    return await auth.requestEmailSignupOtp({ email });
+  } catch (signupError) {
+    if (loginErrorType === "PermissionError" && frappeErrorType(signupError) === "PermissionError") {
+      throw loginError;
+    }
+    throw signupError;
+  }
+}
+
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -39,6 +74,15 @@ function LoginFormContent() {
   const [isSettingPassword, setIsSettingPassword] = useState(false);
   const [receivedOtpLog, setReceivedOtpLog] = useState<string | null>(null);
   const [receivedPurpose, setReceivedPurpose] = useState<string | null>(null);
+
+  // Email-OTP-only sign-in: password login is off but e-mail OTP login is on.
+  // The candidate gives their e-mail address and signs in with the code sent
+  // to it. Without this branch the page showed "Login unavailable" even though
+  // OTP login was enabled (OPS-967).
+  const otpOnly =
+    settings?.allow_password_login === 0 &&
+    settings?.allow_email_otp_login === 1 &&
+    settings?.enable_email_otp === 1;
 
   const campusEmail = useMemo(() => {
     if (redirectParam && redirectParam.includes("/campus-apply")) {
@@ -93,6 +137,27 @@ function LoginFormContent() {
     setIsLoading(true);
 
     try {
+      if (otpOnly) {
+        let response: { otp_log?: string; purpose?: string } | undefined;
+        try {
+          response = await auth.requestOtp({
+            identifier: formData.email,
+            purpose: "Login",
+            identifierType: "Email",
+          });
+        } catch (otpError) {
+          if (settings?.enable_email_signup !== 1) throw otpError;
+          response = await requestSignupOtpInstead(formData.email, otpError);
+        }
+        setPendingOtpEmail(formData.email);
+        if (response) {
+          if (response.otp_log) setReceivedOtpLog(response.otp_log);
+          if (response.purpose) setReceivedPurpose(response.purpose);
+        }
+        toast.success(`Verification code sent to ${formData.email}`);
+        return;
+      }
+
       if (isPasswordless) {
         const response = await auth.requestEmailSignupOtp({
           email: formData.email,
@@ -217,7 +282,7 @@ function LoginFormContent() {
         <AuthUnavailable title="Login unavailable" message="Candidate portal authentication is disabled." />
       ) : (
         <>
-          {settings.allow_password_login === 1 && (
+          {(settings.allow_password_login === 1 || otpOnly) && (
             <AuthForm
               type="login"
               onSubmit={isSettingPassword ? handleSetPassword : pendingOtpEmail ? handleVerifyLoginOtp : handleLogin}
@@ -227,15 +292,17 @@ function LoginFormContent() {
               otpValue={otp}
               onOtpChange={setOtp}
               onBackToCredentials={resetLoginStep}
-              allowSignup={settings.allow_signup === 1}
+              // Sign-up needs a password, so it is not offered in OTP-only mode.
+              allowSignup={settings.allow_signup === 1 && !otpOnly}
               enableEmailSignup={settings.enable_email_signup === 1}
               isPasswordless={isPasswordless}
+              otpOnly={otpOnly}
               onPasswordlessToggle={setIsPasswordless}
               defaultEmail={campusEmail}
             />
           )}
 
-          {settings.allow_password_login === 0 && (
+          {settings.allow_password_login === 0 && !otpOnly && (
             <AuthUnavailable title="Login unavailable" message="Password login is not enabled for candidate accounts." />
           )}
         </>

@@ -12,15 +12,22 @@ import { cn } from "@/lib/utils";
 import { useJobApp } from "@/lib/contexts/job-application-context";
 import {
   useCreateJobApplicant,
+  useRefreshDrafts,
 } from "@/lib/hooks/useJobOpening";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
 import { JobApplicationTableField } from "./ChildTable";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { applyJobPath } from "@/lib/careers/job-route";
+import { uploadApplicationFile } from "@/lib/services/careers-upload";
+import { jobApplicationService } from "@/lib/services/jobOpeningService";
+import { toDraftFormData } from "@/lib/utils/draftPayload";
 import {
   validateJobAppField,
 } from "@/lib/validation/job-application-validation";
+
+// Draft saves run one after another (see persistDraft).
+let draftSaveQueue: Promise<void> = Promise.resolve();
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -147,11 +154,41 @@ export function JobApplicationStep({
 }: JobApplicationStepProps) {
   const { setStepData } = useJobApp();
   const { mutate: createApplicant, isPending } = useCreateJobApplicant();
+  const refreshDrafts = useRefreshDrafts();
   const router = useRouter();
   const searchParams = useSearchParams();
   const campusInvite = searchParams.get("campus_invite");
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
+
+  // ── Keep what the candidate has entered as a Draft Job Applicant (OPS-1098) ──
+  // Saved when they go to the next step and when they press Save draft. A failed save never blocks the
+  // form: the candidate can carry on and submit as usual.
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const persistDraft = (values: Record<string, unknown>, announce: boolean): Promise<void> => {
+    if (campusInvite || isCampus || !jobID) return Promise.resolve();
+    const formData = toDraftFormData(values);
+    const run = async () => {
+      setIsSavingDraft(true);
+      try {
+        const res = await jobApplicationService.saveDraft({ job_opening: jobID, form_data: formData });
+        // Home and My Jobs list drafts: let them ask again, so a new draft shows at once (OPS-1112).
+        void refreshDrafts();
+        if (announce) {
+          toast.success(
+            res?.status === "submitted" ? "You have already applied for this job." : "Draft saved.",
+          );
+        }
+      } catch {
+        toast.warning("We could not save your progress. You can carry on and submit as usual.");
+      } finally {
+        setIsSavingDraft(false);
+      }
+    };
+    // One save at a time: a second save waits for the first, so two first saves cannot make two drafts.
+    draftSaveQueue = draftSaveQueue.then(run, run);
+    return draftSaveQueue;
+  };
 
   // ── Use methods from props instead of local useForm ─────────────────────
   const {
@@ -330,17 +367,29 @@ export function JobApplicationStep({
           reset({});
           router.push(`${applyJobPath(jobID)}/thank-you`);
         },
-        onError: () => {
-          toast.error("Submission failed. Please try again.");
+        onError: (err: unknown) => {
+          // The server's reason (e.g. an apply restriction) when it gave one (JAF-9).
+          const message = err instanceof Error && err.message ? err.message : "Submission failed. Please try again.";
+          toast.error(message);
         },
       });
       return;
     }
 
+    void persistDraft({ ...methods.getValues(), ...data }, false);
     onNext();
   });
 
   // ── Field overrides ───────────────────────────────────────────────────────
+
+  // The careers form uploads through its own session-scoped method; Frappe's generic upload_file is not
+  // reachable from the portal. Campus invites keep the shared uploader.
+  const careersUpload = (fieldname: string) =>
+    isCampus ? undefined : (file: File) => uploadApplicationFile(file, fieldname, jobID);
+
+  // What the careers upload method accepts (cn-recruitment, OPS-1018); the file picker offers only these.
+  const careersAccept = isCampus ? undefined : ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg";
+  const careersHelp = isCampus ? undefined : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)";
 
   const fieldOverrides = {
     Attach: {
@@ -359,10 +408,12 @@ export function JobApplicationStep({
               ? "Upload proof with visible account number and IFSC code (max. 5MB)"
               : field.fieldname === "custom_communication_address_proof"
               ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : undefined
+              : careersHelp
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={careersUpload(field.fieldname)}
+          accept={careersAccept}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
@@ -385,10 +436,12 @@ export function JobApplicationStep({
               ? "Upload proof with visible account number and IFSC code (max. 5MB)"
               : field.fieldname === "custom_communication_address_proof"
               ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : undefined
+              : careersHelp
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={careersUpload(field.fieldname)}
+          accept={careersAccept}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
@@ -485,6 +538,16 @@ export function JobApplicationStep({
         </Button>
 
         <div className="flex items-center gap-2">
+          {!isCampus && !campusInvite && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void persistDraft(methods.getValues(), true)}
+              disabled={isPending || isSavingDraft}
+            >
+              Save draft
+            </Button>
+          )}
           <Button type="submit" disabled={isPending}>
             {isLastStep ? "Submit Application" : "Next Step"}
             {!isLastStep && <ChevronRight className="ml-1 h-4 w-4" />}

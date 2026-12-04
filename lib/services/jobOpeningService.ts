@@ -3,6 +3,8 @@ import {
   SubmitApplicationPayload,
   SubmitApplicationResponse,
   ListOpeningsResponse,
+  OpenJobFilterOptions,
+  OpenJobFilters,
 } from "../../types/job";
 import { FrappeAPI } from "../frappe-api";
 
@@ -12,6 +14,7 @@ export const JobOpeningService = {
     limit: number,
     searchTerm?: string,
     _email?: string,
+    filters?: OpenJobFilters,
   ): Promise<ListOpeningsResponse> => {
     const pageLength = Math.min(Math.max(Number(limit) || 10, 1), 50);
     const params: Record<string, string> = {
@@ -21,6 +24,10 @@ export const JobOpeningService = {
     if (searchTerm) {
       params.search = searchTerm;
     }
+    if (filters?.country) params.country = filters.country;
+    if (filters?.state) params.state = filters.state;
+    if (filters?.city) params.city = filters.city;
+    if (filters?.skills?.length) params.skills = JSON.stringify(filters.skills);
     const [list, applied] = await Promise.all([
       FrappeAPI.get("recruitment.api.v1.candidate.list_openings", params) as Promise<{
         openings?: Record<string, unknown>[];
@@ -56,6 +63,39 @@ export const JobOpeningService = {
         has_more: current < totalPages,
       },
     };
+  },
+
+  /**
+   * Choices for the Location (Country, State, City) and Role / Skills filters. `states` stays empty
+   * until a country is sent and `cities` until a state is (PWHR-3057).
+   */
+  getOpenJobFilters: async (country?: string, state?: string): Promise<OpenJobFilterOptions> => {
+    const params: Record<string, string> = {};
+    if (country) params.country = country;
+    if (state) params.state = state;
+    const out = (await FrappeAPI.get("recruitment.api.v1.candidate.get_open_job_filters", params)) as
+      | Partial<OpenJobFilterOptions>
+      | null;
+    return {
+      location_enabled: out?.location_enabled ?? false,
+      skills_enabled: out?.skills_enabled ?? false,
+      countries: out?.countries ?? [],
+      states: out?.states ?? [],
+      cities: out?.cities ?? [],
+      skills: out?.skills ?? [],
+    };
+  },
+
+  /**
+   * Job description for one published opening. list_openings deliberately leaves
+   * description out of its rows, so a card's description is always empty; the
+   * detail dialog reads it here (get_opening) when it opens (OPS-1100).
+   */
+  getOpeningDescription: async (name: string): Promise<string> => {
+    const opening = (await FrappeAPI.get("recruitment.api.v1.candidate.get_opening", { name })) as {
+      description?: string | null;
+    } | null;
+    return opening?.description ?? "";
   },
 
   getCampusInviteOpenings: async (
@@ -102,6 +142,12 @@ export const draftJobApplicantService = {
   },
 };
 
+export interface ApplyEligibility {
+  can_apply: boolean;
+  reason: string | null;
+  message: string | null;
+}
+
 export const jobApplicationService = {
   // ✅ Submit job application (status: "Draft" or "Open")
   submitApplication: async (
@@ -127,6 +173,34 @@ export const jobApplicationService = {
     return { status: response.status, name: response.receipt, source: "careers" };
   },
 
+  // Whether the signed-in candidate may apply at all (cn-recruitment careers.get_apply_eligibility):
+  // a current or former employee may be barred by Recruitment Settings. Asked when the careers form
+  // opens so the reason shows before the candidate fills it in (JAF-8).
+  getApplyEligibility: async (): Promise<ApplyEligibility> => {
+    const res = (await FrappeAPI.get("recruitment.api.channels.careers.get_apply_eligibility", {})) as
+      | Partial<ApplyEligibility>
+      | undefined;
+    return {
+      can_apply: res?.can_apply !== false,
+      reason: res?.reason ?? null,
+      message: res?.message ?? null,
+    };
+  },
+
+  // Keep what the candidate has entered so far as a Draft Job Applicant (OPS-1098). Not for campus invites.
+  saveDraft: async ({
+    job_opening,
+    form_data,
+  }: {
+    job_opening: string;
+    form_data: Record<string, unknown>;
+  }): Promise<{ status: string }> => {
+    return (await FrappeAPI.post("recruitment.api.v1.candidate.save_draft", {
+      job_opening,
+      form_data,
+    })) as { status: string };
+  },
+
   getJobApplicationForm: async (
     job_opening?: string,
     isCampus?: boolean,
@@ -145,6 +219,20 @@ export const jobApplicationService = {
 
       const res = await FrappeAPI.get(endpoint, params);
 
+      // What the candidate saved earlier for this opening (a draft kept as they filled the form), so the
+      // form opens with it. Failing to read it must not stop the form.
+      let saved: Record<string, unknown> = {};
+      if (!isCampus && job_opening) {
+        try {
+          const draft = (await FrappeAPI.get("recruitment.api.v1.candidate.get_draft", {
+            opening: job_opening,
+          })) as { values?: Record<string, unknown> };
+          saved = draft?.values ?? {};
+        } catch {
+          saved = {};
+        }
+      }
+
       const fields = (res || []).map((field: ApplicationField) => ({
         fieldname: field.reference_name,
         label: field.display_name,
@@ -155,8 +243,11 @@ export const jobApplicationService = {
         tab_label: field.section,
         section_label: "Details",
         child_fields: field.columns ?? field.table_fields,
-        value: field.value,
+        value: saved[field.reference_name] ?? field.value,
         stage_requirement: field.stage_requirement,
+        // Value rules configured per field in Job Applicant Profile Settings (JAF-1, JAF-4).
+        min_value: Number(field.min_value) || 0,
+        mask: field.mask ? 1 : 0,
       }));
 
       return { fields };

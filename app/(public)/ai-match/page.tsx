@@ -1,9 +1,12 @@
 "use client";
 
+import { notFound } from "next/navigation";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 import { Card, CardContent } from "@/components/ui/card";
 import { ResumeDropzone } from "@/components/careers/resume-dropzone";
 
 export default function AiMatchPage() {
+  if (!isSmartMatchEnabled()) notFound();
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>

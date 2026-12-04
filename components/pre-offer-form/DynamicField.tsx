@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { FileUploadField } from "@/components/onboarding/file-upload-field";
+import { uploadPreOfferFile } from "@/lib/services/careers-upload";
 import { SectionCard } from "@/components/onboarding/section-card";
 import { DynamicFieldRenderer } from "@/components/ui/field-renderer";
 import { cn } from "@/lib/utils";
@@ -124,7 +125,7 @@ export function PreOfferStep({
   methods,
   className,
 }: PreOfferStepProps) {
-  const { setStepData } = usePreOffer();
+  const { setStepData, applicantId } = usePreOffer();
 
   const {
     handleSubmit,
@@ -205,6 +206,11 @@ export function PreOfferStep({
     onNext();
   });
 
+  // The pre-offer form uploads through its own session-scoped method; Frappe's generic upload_file is not
+  // reachable from the portal. The server accepts only the Attach fields of this applicant's form.
+  const preOfferUpload = (fieldname: string) => (file: File) => uploadPreOfferFile(file, fieldname, applicantId);
+  const preOfferAccept = ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg";
+
   const fieldOverrides = {
     Attach: {
       component: ({
@@ -222,10 +228,12 @@ export function PreOfferStep({
               ? "Upload proof with visible account number and IFSC code (max. 5MB)"
               : field.fieldname === "custom_communication_address_proof"
               ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : undefined
+              : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)"
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={preOfferUpload(field.fieldname)}
+          accept={preOfferAccept}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
@@ -248,10 +256,12 @@ export function PreOfferStep({
               ? "Upload proof with visible account number and IFSC code (max. 5MB)"
               : field.fieldname === "custom_communication_address_proof"
               ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : undefined
+              : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)"
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
+          upload={preOfferUpload(field.fieldname)}
+          accept={preOfferAccept}
           disabled={disabled || !!field.read_only}
           error={error}
           className={className}
@@ -265,6 +275,7 @@ export function PreOfferStep({
           value={props.value}
           onChange={props.onChange}
           onAttachChange={handleFileUpload}
+          upload={(file, fieldname) => uploadPreOfferFile(file, fieldname, applicantId)}
         />
       ),
     },

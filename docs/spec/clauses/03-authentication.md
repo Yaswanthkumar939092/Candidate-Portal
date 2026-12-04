@@ -33,7 +33,7 @@ Backend behaviour behind these methods (password rules, OTP expiry, attempt limi
 ### A1: The request function
 
 - A1.1: `frappeMethod` sends a `GET` with no body and no headers when no body is passed, and a `POST` with `Content-Type: application/json` and the body as JSON otherwise; every call has `credentials: "include"` and goes to `<base>/api/method/recruitment.api.candidate_auth.<name>` (`lib/auth.ts:121-130`). [CAND-03-A1.1A]
-- A1.2: It throws when the response is not OK or the body has `exc` or `exception`; the message is the joined `message` of `_server_messages`, the raw `_server_messages` text if that is not JSON, then `exception`, then `exc`, then the HTTP status text, then `Frappe request failed` (`lib/auth.ts:133-153`). [CAND-03-A1.1B]
+- A1.2: It throws when the response is not OK or the body has `exc` or `exception`; the message is the joined `message` of `_server_messages`, the raw `_server_messages` text if that is not JSON, then `exception`, then `exc`, then the HTTP status text, then `Frappe request failed` (`lib/auth.ts:133-153`). [CAND-03-A1.1B] The thrown error is a `FrappeRequestError` (`lib/frappe-error.ts`), still an `Error` with that message, that also carries `excType` (the reply's `exc_type`, the Frappe exception class name such as `DoesNotExistError`, sent on every `/api/method` error whatever the site language) and `status` (the HTTP status); `frappeErrorType(error)` reads `excType` and gives `undefined` for any other error, such as a proxy 404 with no `exc_type` (OPS-1035). [CAND-03-A1.1E]
 - A1.3: A response body that is not JSON makes `JSON.parse` throw a `SyntaxError`; an empty body gives `undefined` (`lib/auth.ts:133-134`). [CAND-03-A1.1C]
 - A1.4: If the base URL is empty (no `FRAPPE_BASE_URL` or `NEXT_PUBLIC_FRAPPE_URL` on the server) it throws `NEXT_PUBLIC_FRAPPE_URL is required` without a request (`lib/auth.ts:116-119`). [CAND-03-A1.1D]
 - A1.5: `signUp` posts `email`, `password`, `full_name`, `mobile_no` and `candidate_source`; `undefined` fields are dropped by JSON encoding (`lib/auth.ts:202-206`). [CAND-03-A1.2A]
@@ -68,6 +68,8 @@ Backend behaviour behind these methods (password rules, OTP expiry, attempt limi
 - A4.6: A sign-in error whose text includes "Please verify your email OTP before signing in." shows the text and pushes `/verify-email?email=<encoded>` plus `&redirect=<encoded>` when a redirect exists; any other error shows its message or "Failed to sign in" (`app/(auth)/login/page.tsx:121-130`). [CAND-03-A4.3B]
 - A4.7: The campus e-mail is the decoded `email=` value of a `redirect` that contains `/campus-apply`; a malformed percent escape makes `decodeURIComponent` throw during render (`app/(auth)/login/page.tsx:42-50`). [CAND-03-A4.4A] Issue: PWHR-1520.
 - A4.8: The login page also has a passwordless branch: with `isPasswordless` set it requests a signup OTP, verifies it and then shows a set-password step that calls `setPassword` and `signOut` (`app/(auth)/login/page.tsx:86-98,150-155,166-190`). The only existing test of this branch is `describe.skip` (`tests/app/(auth)/login/page.test.tsx:482`), so it is uncovered (section 10).
+- A4.9: When `allow_password_login` is 0 and both `allow_email_otp_login` and `enable_email_otp` are 1, the page shows an e-mail-only form (`AuthForm` `otpOnly`): it calls `requestOtp` with purpose `Login`, shows the code step, then `verifyOtp` and routes as after a normal sign-in. It never calls `signIn`, never shows the set-password step, and offers neither Forgot password nor Create account. `request_otp` rejects an unknown or not-yet-verified address; with `enable_email_signup` 1 the page then sends a Signup code instead (A4.10), otherwise it shows the backend's error. With password login and e-mail OTP login both off the page shows Login unavailable (OPS-967).
+- A4.10: In the A4.9 mode, when `requestOtp` (purpose `Login`) rejects and `enable_email_signup` is 1, the page calls `requestEmailSignupOtp({ email })` instead and continues to the code step with the returned `otp_log` and purpose `Signup`; `verify_otp` then activates the account and opens the session, and the page routes as after sign-in with no set-password step (OPS-1035). It decides on `frappeErrorType` (A1.2), never on message text: `DoesNotExistError` (no account; the backend creates a Pending Verification user) and `PermissionError` (the account exists but is Pending Verification because a first Signup code was never entered; the backend re-issues a Signup code for it) take the fallback; any other type, or no type, shows the original error. When the original was a `PermissionError` and the fallback also rejects with a `PermissionError` (a disabled account, or a locked one, which the backend answers with `Password reset is disabled.`), the original error is shown so the candidate sees the real reason; any other fallback error, such as the OTP rate limit, is shown as given. A pending account therefore no longer reaches the A4.6 redirect to `/verify-email` in this mode. With `enable_email_signup` not 1 nothing changes. The hint under the form reads "New here? We'll create your account." only when `enable_email_signup` is 1 (`app/(auth)/login/page.tsx` `requestSignupOtpInstead`, `components/auth-form.tsx:290-293`). [CAND-03-A4.5A] [CAND-03-A4.5B] [CAND-03-A4.5C] [CAND-03-A4.5D] [CAND-03-A4.5E] [CAND-03-A4.5F]
 - A4.9: `redirectToDashboard` is defined and never called (`app/(auth)/login/page.tsx:237-251`).
 
 ### A5: Register page
@@ -136,10 +138,11 @@ None. The pages run effects only: toast on settings error (`app/(auth)/login/pag
 - G6: `redirectToDashboard` is unused (A4.9). Not filed: dead code.
 - G7: After a successful password reset the verify-email page signs out then pushes `/login`; login after set-password on the login page's passwordless branch stays on `/login` without a push (`app/(auth)/login/page.tsx:175-182`). Not filed: UX difference, no defect asserted.
 - G8: The message "Password resetted successfully please login!" is shown for both signup-set and reset flows (`app/(auth)/verify-email/page.tsx:120`). Not filed: copy text.
-- G9: The text test for "Please verify your email OTP before signing in." depends on a backend string (`app/(auth)/login/page.tsx:124`); a changed backend message would stop the redirect to `/verify-email`. Not filed: backend contract.
+- G9: The text test for "Please verify your email OTP before signing in." depends on a backend string (`app/(auth)/login/page.tsx:124`); a changed or translated backend message would stop the redirect to `/verify-email`. The OTP-only signup fallback (A4.10) avoids this by reading `exc_type`; the A4.6 check was left on text because `PermissionError` alone does not tell an unverified account from a disabled or locked one. Not filed: backend contract.
 - G10: Branch drift: `deploy/hybrowbase-candidate-20261025` changes login and register (header). Issue: PWHR-1518.
 - G11: Every case stubs `fetch`, the router, `auth` or the services; none talks to a real Frappe site. Hosted CI is UNVERIFIED.
 - G12: `[INFERENCE]` in section 1: the cookie session is read from `credentials: "include"` (`lib/auth.ts:127`) and from the client holding no token; the `Set-Cookie` header itself was not read, and the backend is out of scope. Not filed: backend contract.
+- G13: In the A4.10 mode any address typed into the login form that has no account creates a Pending Verification Candidate Portal User, so a mistyped e-mail leaves an unused pending record. The register page and `/verify-email` already behave this way, and the backend OTP rate limits apply. Whether old unverified accounts should be removed is a backend/product decision. Not filed: no defect asserted.
 - Statutory source: not applicable.
 
 ## 10. Uncovered behaviour
@@ -168,6 +171,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-03-A1.1B](03-authentication.md#cand-03-a1-1b) | Order of error text sources in the sign-in client. | [`throws the _server_messages text, else exception, else exc, else statusText, and treats exc on an ok response as failure`](../../../tests/spec/cand-03-auth-client.test.ts) |
 | [CAND-03-A1.1C](03-authentication.md#cand-03-a1-1c) | A non-JSON body throws SyntaxError and an empty body returns undefined. | [`rejects a non-JSON body with a SyntaxError and returns undefined for an empty ok body`](../../../tests/spec/cand-03-auth-client.test.ts) |
 | [CAND-03-A1.1D](03-authentication.md#cand-03-a1-1d) | The client refuses to call with an empty base URL. | [`throws NEXT_PUBLIC_FRAPPE_URL is required, without a request, when it runs on the server with neither backend URL set`](../../../tests/spec/cand-03-auth-client.test.ts) |
+| [CAND-03-A1.1E](03-authentication.md#cand-03-a1-1e) | A failed call keeps the Frappe exception type and HTTP status. | [`throws a FrappeRequestError that keeps the Frappe exception type and HTTP status (OPS-1035)`](../../../tests/lib/auth.test.ts) |
 | [CAND-03-A1.2A](03-authentication.md#cand-03-a1-2a) | signUp posts the campus source and returns the OTP-required status. | [`signs up through the recruitment Frappe API with candidateSource`](../../../tests/lib/auth.test.ts) |
 
 <a id="cand-03-a1-1a"></a>
@@ -212,6 +216,17 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: characterization: `tests/spec/cand-03-auth-client.test.ts::throws NEXT_PUBLIC_FRAPPE_URL is required, without a request, when it runs on the server with neither backend URL set`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a1-1e"></a>
+#### CAND-03-A1.1E: Error keeps the Frappe exception type
+
+- Precondition: `fetch` answers 404 with `exc_type: "DoesNotExistError"` and a `_server_messages` text.
+- Action: Call `requestOtp` with an e-mail.
+- Expected result: It rejects with a `FrappeRequestError` that is an `Error`, has the server message, `excType` `DoesNotExistError` and `status` 404, and `frappeErrorType` returns `DoesNotExistError` `lib/auth.ts` `frappeMethod`, `lib/frappe-error.ts`
+- Test: mapped: `tests/lib/auth.test.ts::throws a FrappeRequestError that keeps the Frappe exception type and HTTP status (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. That Frappe sends `exc_type` on `/api/method` errors was read in `frappe/utils/response.py` `report_error` (API v1), not exercised here.
 - Evidence: UNVERIFIED
 
 <a id="cand-03-a1-2a"></a>
@@ -405,6 +420,12 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-03-A4.3A](03-authentication.md#cand-03-a4-3a) | Four notices replace the login form. | [`shows a notice instead of the form while settings load, when they are missing, when disabled and when password login is off`](../../../tests/spec/cand-03-auth-pages.test.tsx) |
 | [CAND-03-A4.3B](03-authentication.md#cand-03-a4-3b) | The not-verified error redirects to verify-email with e-mail and redirect. | [`sends the visitor to /verify-email with the e-mail and the redirect when sign-in says the e-mail OTP is not verified`](../../../tests/spec/cand-03-auth-pages.test.tsx) |
 | [CAND-03-A4.4A](03-authentication.md#cand-03-a4-4a) | A malformed percent escape crashes the render. | [`throws a URIError while rendering the login and register pages when the campus-apply redirect carries a malformed percent escape in email`](../../../tests/spec/cand-03-auth-pages.test.tsx) |
+| [CAND-03-A4.5A](03-authentication.md#cand-03-a4-5a) | A new e-mail in OTP-only mode gets a Signup code and signs in with purpose Signup. | [`creates the account and sends a signup code for a new email when email signup is on (OPS-1035)`](../../../tests/app/%28auth%29/login/page.test.tsx) |
+| [CAND-03-A4.5B](03-authentication.md#cand-03-a4-5b) | A pending account gets a new Signup code, with no /verify-email or set-password step. | [`re-sends a signup code to a pending account whose first code was never entered, without the set-password detour (OPS-1035)`](../../../tests/app/%28auth%29/login/page.test.tsx) |
+| [CAND-03-A4.5C](03-authentication.md#cand-03-a4-5c) | The fallback follows the exception type, so a translated message still signs up. | [`decides on the Frappe exception type, not the message text, so translated sites also sign up (OPS-1035)`](../../../tests/app/%28auth%29/login/page.test.tsx) |
+| [CAND-03-A4.5D](03-authentication.md#cand-03-a4-5d) | A disabled or locked account sees its own reason, not the signup refusal. | [`keeps the original reason for a disabled or locked account instead of the signup refusal (OPS-1035)`](../../../tests/app/%28auth%29/login/page.test.tsx) |
+| [CAND-03-A4.5E](03-authentication.md#cand-03-a4-5e) | Another fallback failure, such as the rate limit, is shown as given. | [`shows the signup error when the fallback itself fails for another reason, such as the OTP rate limit (OPS-1035)`](../../../tests/app/%28auth%29/login/page.test.tsx) |
+| [CAND-03-A4.5F](03-authentication.md#cand-03-a4-5f) | With email signup off the no-account error is shown and no Signup code is asked for. | [`does not fall back when email signup is off: the no-account error is shown (OPS-1035)`](../../../tests/app/%28auth%29/login/page.test.tsx) |
 
 <a id="cand-03-a4-1a"></a>
 #### CAND-03-A4.1A: Login pushes the redirect path without a post-login route call
@@ -481,6 +502,72 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: characterization: `tests/spec/cand-03-auth-pages.test.tsx::throws a URIError while rendering the login and register pages when the campus-apply redirect carries a malformed percent escape in email`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. Pins a suspected defect, not endorsed. Issue: PWHR-1520. No error boundary is rendered, so the throw is seen at `render`.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a4-5a"></a>
+#### CAND-03-A4.5A: New e-mail signs up from the OTP login form
+
+- Precondition: OTP-only settings with `enable_email_signup` 1; `requestOtp` rejects with `DoesNotExistError`; `requestEmailSignupOtp` returns purpose `Signup` and an `otp_log`.
+- Action: Type a new e-mail, send the code, type the code and verify.
+- Expected result: `requestEmailSignupOtp` gets `{ email }`; the code step shows; `verifyOtp` gets the e-mail, the code, purpose `Signup` and the returned `otp_log`; `setPassword` is not called `app/(auth)/login/page.tsx` `requestSignupOtpInstead`
+- Test: mapped: `tests/app/(auth)/login/page.test.tsx::creates the account and sends a signup code for a new email when email signup is on (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. The backend replies are stubbed from `recruitment/api/candidate_auth.py` (`request_otp`, `request_email_signup_otp`, `_assert_candidate_can_login`) as read, not run.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a4-5b"></a>
+#### CAND-03-A4.5B: Pending account gets a new Signup code
+
+- Precondition: OTP-only settings with `enable_email_signup` 1; `requestOtp` rejects with `PermissionError` "Please verify your email OTP before signing in."; `requestEmailSignupOtp` returns purpose `Signup`.
+- Action: Send the code, type it and verify.
+- Expected result: `requestEmailSignupOtp` is called; `verifyOtp` gets purpose `Signup`; the router never pushes `/verify-email`; `setPassword` is not called `app/(auth)/login/page.tsx` `requestSignupOtpInstead`
+- Test: mapped: `tests/app/(auth)/login/page.test.tsx::re-sends a signup code to a pending account whose first code was never entered, without the set-password detour (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. The backend replies are stubbed from `recruitment/api/candidate_auth.py` (`request_otp`, `request_email_signup_otp`, `_assert_candidate_can_login`) as read, not run.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a4-5c"></a>
+#### CAND-03-A4.5C: Fallback follows the exception type
+
+- Precondition: As A4.5A, but the `DoesNotExistError` message is in German.
+- Action: Send the code.
+- Expected result: `requestEmailSignupOtp` is called, the code step shows and no error toast is shown `app/(auth)/login/page.tsx` `requestSignupOtpInstead`
+- Test: mapped: `tests/app/(auth)/login/page.test.tsx::decides on the Frappe exception type, not the message text, so translated sites also sign up (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. The backend replies are stubbed from `recruitment/api/candidate_auth.py` (`request_otp`, `request_email_signup_otp`, `_assert_candidate_can_login`) as read, not run.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a4-5d"></a>
+#### CAND-03-A4.5D: Disabled or locked account keeps its reason
+
+- Precondition: OTP-only settings with `enable_email_signup` 1; `requestOtp` rejects with `PermissionError` "Candidate account is disabled." then "Candidate account is locked."; `requestEmailSignupOtp` rejects with a `PermissionError` ("Candidate account is disabled." / "Password reset is disabled.").
+- Action: Send the code for each.
+- Expected result: The toast shows the `requestOtp` message, never "Password reset is disabled."; the code step does not show; `verifyOtp` is not called `app/(auth)/login/page.tsx` `requestSignupOtpInstead`
+- Test: mapped: `tests/app/(auth)/login/page.test.tsx::keeps the original reason for a disabled or locked account instead of the signup refusal (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. The backend replies are stubbed from `recruitment/api/candidate_auth.py` (`request_otp`, `request_email_signup_otp`, `_assert_candidate_can_login`) as read, not run.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a4-5e"></a>
+#### CAND-03-A4.5E: Other fallback failures are shown
+
+- Precondition: `requestOtp` rejects with the pending `PermissionError`; `requestEmailSignupOtp` rejects with `ValidationError` "Please wait before requesting another OTP."
+- Action: Send the code.
+- Expected result: The toast shows the rate-limit message; no push to `/verify-email`; the code step does not show `app/(auth)/login/page.tsx` `requestSignupOtpInstead`
+- Test: mapped: `tests/app/(auth)/login/page.test.tsx::shows the signup error when the fallback itself fails for another reason, such as the OTP rate limit (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. The backend replies are stubbed from `recruitment/api/candidate_auth.py` (`request_otp`, `request_email_signup_otp`, `_assert_candidate_can_login`) as read, not run.
+- Evidence: UNVERIFIED
+
+<a id="cand-03-a4-5f"></a>
+#### CAND-03-A4.5F: No fallback with email signup off
+
+- Precondition: OTP-only settings with `enable_email_signup` 0; `requestOtp` rejects with `DoesNotExistError`.
+- Action: Send the code.
+- Expected result: The toast shows the no-account message and `requestEmailSignupOtp` is not called `app/(auth)/login/page.tsx` `requestSignupOtpInstead`
+- Test: mapped: `tests/app/(auth)/login/page.test.tsx::does not fall back when email signup is off: the no-account error is shown (OPS-1035)`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the router, the auth module or the settings hook are mocked; no real HTTP or Frappe backend. The backend replies are stubbed from `recruitment/api/candidate_auth.py` (`request_otp`, `request_email_signup_otp`, `_assert_candidate_can_login`) as read, not run.
 - Evidence: UNVERIFIED
 
 <a id="cand-03-a5"></a>

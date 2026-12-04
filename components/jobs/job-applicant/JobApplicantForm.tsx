@@ -10,6 +10,8 @@ import { JobApplicationStep } from "./DynamicField";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { JobApplicationReviewStep } from "./job-application-review-step";
 import { validateJobAppField } from "@/lib/validation/job-application-validation";
+import { formatStepLabel } from "@/lib/utils/job-application-display";
+import { useApplyEligibility } from "@/lib/hooks/useJobOpening";
 
 interface JobApplicationPageProps {
   jobID: string;
@@ -20,6 +22,12 @@ export default function JobApplicationPage({
 }: JobApplicationPageProps) {
   const { tabs = [], allFields = [], isLoading, initializeAllStepsFromDraft } = useJobApp();
   const { user } = useAuth();
+  // A current or former employee may be barred from applying; say so before they fill the form (JAF-8).
+  const { data: eligibility } = useApplyEligibility(!!jobID);
+  const applyBlockedMessage =
+    eligibility && !eligibility.can_apply
+      ? eligibility.message || "You cannot apply for this job. Please contact HR."
+      : null;
   const userEmail = user?.email || user?.user_metadata?.email || "";
   const [currentStep, setCurrentStep] = useState(0);
   const [completedSteps, setCompletedSteps] = useState<Set<string>>(
@@ -281,7 +289,8 @@ export default function JobApplicationPage({
       />
 
       {/* Main content */}
-      <main className="flex-1 w-full lg:max-w-7xl  overflow-y-auto">
+      {/* min-w-0: the parent centres and clips, so a main wider than the screen would lose its left edge (JAF-5). */}
+      <main className="flex-1 w-full min-w-0 lg:max-w-7xl  overflow-y-auto">
         <div className="mx-auto w-full px-4 pt-8 sm:px-6 lg:px-8">
           {/* Step header */}
           <div className="mb-6">
@@ -303,9 +312,19 @@ export default function JobApplicationPage({
             </div>
 
             <h1 className="mt-1 text-2xl font-bold text-foreground">
-              {isReviewStep ? "Review & Submit" : currentTab.tab}
+              {isReviewStep ? "Review & Submit" : formatStepLabel(currentTab.tab)}
             </h1>
           </div>
+
+          {applyBlockedMessage && (
+            <div
+              role="alert"
+              data-testid="apply-restriction-banner"
+              className="mb-6 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+            >
+              {applyBlockedMessage}
+            </div>
+          )}
 
           {isReviewStep ? (
             <JobApplicationReviewStep
@@ -313,6 +332,7 @@ export default function JobApplicationPage({
               goToStep={handleStepChange}
               onPrev={handlePrev}
               jobID={jobID}
+              applyBlockedMessage={applyBlockedMessage}
             />
           ) : (
             <FormProvider {...methods}>

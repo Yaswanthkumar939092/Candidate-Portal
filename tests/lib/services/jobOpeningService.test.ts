@@ -38,6 +38,35 @@ describe("JobOpening Services", () => {
       expect((FrappeAPI.get as any).mock.calls.some((c: any[]) => String(c[0]).includes("channels.careers"))).toBe(false);
     });
 
+    // OJF-4 (docs/spec/features/open-jobs-location-skill-filters.md)
+    it("getJobOpening sends only the chosen location levels and the skills as a JSON array", async () => {
+      (FrappeAPI.get as any).mockImplementation(async (method: string) =>
+        method.endsWith("my_applications") ? [] : v1List([]),
+      );
+      await JobOpeningService.getJobOpening(1, 10, "dev", undefined, {
+        country: "India", state: "Maharashtra", skills: ["Python", "SQL"],
+      });
+      const call = (FrappeAPI.get as any).mock.calls.find((c: any[]) => c[0].endsWith("list_openings"));
+      expect(call[1]).toEqual({
+        page: "1", page_length: "10", search: "dev",
+        country: "India", state: "Maharashtra", skills: '["Python","SQL"]',
+      });
+    });
+
+    // OJF-3 (docs/spec/features/open-jobs-location-skill-filters.md)
+    it("getOpenJobFilters passes the chosen country and state and fills missing parts with empty lists", async () => {
+      (FrappeAPI.get as any).mockResolvedValue({ location_enabled: true, countries: ["India"] });
+      const out = await JobOpeningService.getOpenJobFilters("India", "Maharashtra");
+      expect(FrappeAPI.get).toHaveBeenCalledWith("recruitment.api.v1.candidate.get_open_job_filters", {
+        country: "India", state: "Maharashtra",
+      });
+      expect(out).toEqual({
+        location_enabled: true, skills_enabled: false, countries: ["India"], states: [], cities: [], skills: [],
+      });
+      (FrappeAPI.get as any).mockResolvedValue(null);
+      expect((await JobOpeningService.getOpenJobFilters()).location_enabled).toBe(false);
+    });
+
     // Spec: CAND-07-A9.3B (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-3b)
     it("getJobOpening maps search_term to search and caps page_length at 50", async () => {
       (FrappeAPI.get as any).mockImplementation(async (method: string) =>
@@ -196,7 +225,9 @@ describe("JobOpening Services", () => {
           reqd: 1,
           is_mandatory: 1,
           tab_label: "Sec 1",
-          section_label: "Details"
+          section_label: "Details",
+          min_value: 0,
+          mask: 0
         }
       ]);
       expect(FrappeAPI.get).toHaveBeenCalledWith("recruitment.api.v1.candidate.get_application_fields", {

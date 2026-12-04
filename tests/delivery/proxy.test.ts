@@ -82,6 +82,7 @@ it.each([
 it.each([
   "/backend/api/method/recruitment.api.v1.candidate.list_openings",
   "/backend/api/method/recruitment.api.v1.candidate.submit_application",
+  "/backend/api/method/recruitment.api.v1.candidate.get_draft",
   "/backend/api/method/recruitment.api.candidate_auth.login",
 ])("proxies the candidate API route %s without granting backend permissions", async (path) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
@@ -165,10 +166,13 @@ const READ_METHODS_508 = [
   "recruitment.job_offer_utils.get_rejection_reasons",
   "recruitment.recruitment.doctype.dpdp_act_settings.dpdp_act_settings.get_consent_form",
   "recruitment.dpdp_external_consent.get_consent_session_status",
+  "recruitment.api.resume_match.get_match_config",
 ];
 const WRITE_METHODS_508 = [
   "recruitment.api.channels.careers.toggle_saved_job_opening",
   "recruitment.api.channels.careers.delete_draft",
+  "recruitment.api.v1.candidate.save_draft",
+  "recruitment.api.resume_match.match_resume",
   "recruitment.job_offer_utils.job_offer_update",
   "recruitment.dpdp_external_consent.start_consent_session",
   "recruitment.dpdp_consent.submit_dpdp_consent",
@@ -219,6 +223,8 @@ it.each([
 // caller's Candidate Portal session or a hashed link token in cn-recruitment.
 const READ_METHODS_PORTAL = [
   "recruitment.api.action_center.get_action_center_items",
+  "recruitment.api.candidate_raise_request.get_request_types",
+  "recruitment.api.candidate_raise_request.get_my_raise_requests",
   "recruitment.api.candidate_portal.get_candidate_portal_form",
   "recruitment.api.candidate_portal_survey.get_post_login_route",
   "recruitment.api.channels.pre_offer.get_application_fields",
@@ -234,12 +240,16 @@ const READ_METHODS_PORTAL = [
   "recruitment.api.candidate_portal.get_link_field_options",
   "recruitment.api.onboarding_dashboard.get_dashboard",
   "recruitment.api.onboarding_files.download_my_onboarding_file",
+  "recruitment.api.unassigned_candidate.get_pool_config",
 ];
 const WRITE_METHODS_PORTAL = [
   "recruitment.api.candidate_auth.change_password",
   "recruitment.api.candidate_auth.set_password",
   "recruitment.api.candidate_auth.update_me",
   "recruitment.api.candidate_portal_survey.submit_survey",
+  "recruitment.api.candidate_raise_request.create_raise_request",
+  "recruitment.api.channels.careers.upload_application_file",
+  "recruitment.api.channels.pre_offer.upload_pre_offer_file",
   "recruitment.api.channels.pre_offer.submit_application",
   "recruitment.api.ctc_proposal_portal.respond",
   "recruitment.api.ctc_proposal_portal.respond_my_proposal",
@@ -249,6 +259,7 @@ const WRITE_METHODS_PORTAL = [
   "recruitment.api.direct_applicant_portal.upload_my_file",
   "recruitment.api.employee_onboarding.update_onboarding_details",
   "recruitment.api.onboarding_files.upload_my_onboarding_file",
+  "recruitment.api.unassigned_candidate.submit_resume",
 ];
 
 it.each(READ_METHODS_PORTAL)("proxies the portal read %s", async (method) => {
@@ -281,6 +292,13 @@ it.each([
   "recruitment.api.ctc_proposal_portal._proposal_for",
   "recruitment.api.direct_applicant_portal._request_for",
   "recruitment.api.onboarding_files._upload",
+  "recruitment.api.candidate_raise_request.list_requests",
+  "recruitment.api.candidate_raise_request.create_request",
+  "recruitment.api.candidate_raise_request._own_email",
+  "recruitment.api.candidate_raise_request.list_request_types",
+  "recruitment.api.candidate_raise_request.enabled_request_types",
+  "recruitment.api.unassigned_candidate.assign_to_opening",
+  "recruitment.api.unassigned_candidate.parse_profile_resume",
 ])("denies the neighbour %s of a portal method", async (method) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied(`http://portal/backend/api/method/${method}`, { method: "POST", headers: { cookie: "candidate_portal_session=placeholder" } });
@@ -333,4 +351,29 @@ it.each([
 ])("keeps %s denied at the browser proxy", async (path) => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied(`http://portal${path}`);
+});
+
+// Raise a Request used the generic resource route, which the proxy never opens.
+// The two named methods above replace it (OPS-968).
+it.each(["GET", "POST", "PUT", "DELETE"])("still denies the generic Candidate Raise Request resource route by %s", async (verb) => {
+  vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
+  await expectDenied("http://portal/backend/api/resource/Candidate%20Raise%20Request", {
+    method: verb,
+    headers: { cookie: "candidate_portal_session=placeholder" },
+  });
+});
+
+// Spec: JAF-10 (docs/spec/features/job-application-form-fixes.md#jaf-10)
+it("proxies the candidate's own apply eligibility read", async () => {
+  vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
+  const method = "recruitment.api.channels.careers.get_apply_eligibility";
+  const res = await callProxy(`http://portal/backend/api/method/${method}`, { headers: { cookie: "candidate_portal_session=placeholder" } });
+  expect(res.status).toBe(200);
+  expect(lastCall?.url).toBe(`http://frappe:8000/api/method/${method}`);
+});
+
+it("does not open apply eligibility's neighbours", async () => {
+  vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
+  await expectDenied("http://portal/backend/api/method/recruitment.api.channels.careers.get_apply_eligibilityx");
+  await expectDenied("http://portal/backend/api/method/recruitment.api.channels.careers.get_apply_restriction");
 });

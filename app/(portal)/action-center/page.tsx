@@ -17,9 +17,9 @@ import {
 import { RaiseRequestDialog } from "@/components/action-center/raise-request-dialog"
 import { cn } from "@/lib/utils"
 import { useAuth } from "@/lib/contexts/auth-context"
-import { useActionCenter, useActionCenterMyRequest, useCandidateRaiseRequest } from "@/lib/hooks/useAcationCenter"
+import { useActionCenter, useActionCenterMyRequest, useCandidateRaiseRequest, useRaiseRequestTypes } from "@/lib/hooks/useAcationCenter"
 import { toast } from "sonner"
-import { resolveTaskTitle } from "@/lib/action-center-labels"
+import { requestTypeLabel, resolveTaskTitle } from "@/lib/action-center-labels"
 
 /**
  * Maps the API status string to the Task status union type.
@@ -176,10 +176,8 @@ function mapApiItemsToRequests(items: any[]): Request[] {
     // Use title from item
     const title = item.title || "Request"
 
-    // Category
-    const category = item.request_type
-      ? item.request_type.replace(/_/g, " ")
-      : "General"
+    // The type's label: HR's name for it, or the label of an old stored code.
+    const category = requestTypeLabel(item.request_type, item.request_type_label)
 
     // Date format
     const formattedDate = item.creation
@@ -195,13 +193,12 @@ function mapApiItemsToRequests(items: any[]): Request[] {
       title,
       category,
       status,
-      requestType: item.request_type || "General",
+      requestType: category,
       submittedDate: formattedDate,
       description: item.description || "",
       redirectUrl: item.redirect_url || "",
-      attachment: item.attachment || "",
-
-
+      // The file is private: the list only says one is on file.
+      attachment: item.has_attachment ? "on-file" : "",
     }
   })
 }
@@ -216,6 +213,7 @@ function ActionCenterContent() {
   )
   const [filter, setFilter] = useState("pending")
   const [requestDialogOpen, setRequestDialogOpen] = useState(false)
+  const { types: requestTypes, isLoading: requestTypesLoading } = useRaiseRequestTypes(requestDialogOpen)
 
   const { user } = useAuth()
   const userEmail = user?.email || user?.user_metadata?.email || ""
@@ -230,10 +228,10 @@ function ActionCenterContent() {
     data: actionCenterMyRequestData,
   } = useActionCenterMyRequest({
     page: 1,
-    limit: 100000,
+    limit: 50,
     userEmail: userEmail as string
   })
-  const { mutate: raiseRequest } = useCandidateRaiseRequest()
+  const { mutateAsync: raiseRequest } = useCandidateRaiseRequest()
   // Derive tasks from API response; fall back to empty array while loading
   const tasks: Task[] = actionCenterData?.items
     ? mapApiItemsToTasks(actionCenterData.items)
@@ -266,23 +264,18 @@ function ActionCenterContent() {
   const currentAcceptedCount =
     activeTab === "tasks" ? acceptedTaskCount : acceptedRequestCount
 
-  const handleRequestSubmit = (data: {
+  // Rejects on a server refusal; the dialog shows the message and keeps what was typed.
+  const handleRequestSubmit = async (data: {
     requestType: string
     description: string
-    attachment: string
+    file: File | null
   }) => {
-    raiseRequest({
-      ...data,
+    await raiseRequest({
       request_type: data.requestType,
-      candidate_email: userEmail
-    }, {
-      onSuccess: () => {
-        toast.success("Request created successfully")
-      },
-      onError: (err) => {
-        toast.error("Error:", err)
-      },
+      description: data.description,
+      file: data.file,
     })
+    toast.success("Request created successfully")
   }
 
   return (
@@ -417,6 +410,8 @@ function ActionCenterContent() {
         open={requestDialogOpen}
         onOpenChange={setRequestDialogOpen}
         onSubmit={handleRequestSubmit}
+        requestTypes={requestTypes}
+        requestTypesLoading={requestTypesLoading}
       />
     </div>
   )

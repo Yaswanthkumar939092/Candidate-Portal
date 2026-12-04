@@ -95,6 +95,12 @@ interface AuthFormProps {
   allowSignup?: boolean;
   enableEmailSignup?: boolean;
   isPasswordless?: boolean;
+  /**
+   * Email-OTP-only sign-in (login type only): the form asks for the email
+   * address alone and the code is sent to it. Hides the password field, the
+   * "Forgot password?" link and the "Create account" link.
+   */
+  otpOnly?: boolean;
   onPasswordlessToggle?: (value: boolean) => void;
   purpose?: "Signup" | "Password Reset";
   defaultEmail?: string;
@@ -112,6 +118,7 @@ export function AuthForm({
   allowSignup = true,
   enableEmailSignup = false,
   isPasswordless = false,
+  otpOnly = false,
   onPasswordlessToggle,
   purpose = "Signup",
   defaultEmail,
@@ -280,6 +287,10 @@ export function AuthForm({
                     ? purpose === "Password Reset"
                       ? "We'll send a 6-digit verification code to your email address to reset your password."
                       : "We'll send a 6-digit verification code to your email address to confirm your account."
+                    : type === "login" && otpOnly
+                      ? enableEmailSignup
+                        ? "Enter your email address and we'll send you a 6-digit verification code. New here? We'll create your account."
+                        : "Enter your email address and we'll send you a 6-digit verification code to sign in."
                     : type === "login"
                       ? "Please enter your credentials to access your account"
                       : "Start your journey with us today"}
@@ -493,7 +504,7 @@ export function AuthForm({
                   </div>
                 </div>
 
-                {!isPasswordless && (
+                {!isPasswordless && !otpOnly && (
                   <div className="space-y-1.5">
                     <Label
                       htmlFor="password"
@@ -601,7 +612,8 @@ export function AuthForm({
 
             {type === "login" &&
             loginStep === "credentials" &&
-            !isPasswordless ? (
+            !isPasswordless &&
+            !otpOnly ? (
               <div className="flex items-center justify-between text-sm mt-4">
                 <div className="flex items-center space-x-2">
                   <Checkbox
@@ -665,7 +677,7 @@ export function AuthForm({
                 "Verify and continue"
               ) : type === "login" && loginStep === "setPassword" ? (
                 "Set password"
-              ) : type === "login" && isPasswordless ? (
+              ) : type === "login" && (isPasswordless || otpOnly) ? (
                 "Send verification code"
               ) : type === "login" ? (
                 "Sign in to your account"

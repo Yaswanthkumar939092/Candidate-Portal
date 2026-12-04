@@ -199,6 +199,7 @@ describe("JobApplicationStep", () => {
 
     const mockMutation = { mutate: vi.fn(), isPending: false }
       ; (jobOpeningHooks.useCreateJobApplicant as any).mockReturnValue(mockMutation)
+      ; (jobOpeningHooks.useRefreshDrafts as any).mockReturnValue(vi.fn())
   })
 
   it("renders form with sections and fields", () => {

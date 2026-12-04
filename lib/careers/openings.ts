@@ -56,6 +56,10 @@ export function normalizeOpening(
       ? { lower: raw.lower_range ?? 0, upper: raw.upper_range ?? 0, per: raw.salary_per ?? "" }
       : null,
     evergreen: raw.custom_is_evergreen === 1,
+    country: "",
+    state: "",
+    city: "",
+    skills: [],
   };
 }
 
@@ -72,6 +76,10 @@ export interface V1OpeningRow {
   closes_on?: string | null;
   is_evergreen?: 0 | 1 | boolean | null;
   opening_code?: string | null;
+  skills?: string[] | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
 }
 
 /** v1 returns no salary, hiring type or experience, so none is invented here. */
@@ -92,6 +100,11 @@ export function fromV1Opening(row: V1OpeningRow, description?: string | null): P
     closesOn,
     salary: null,
     evergreen: row.is_evergreen === 1 || row.is_evergreen === true,
+    skills: Array.isArray(row.skills) ? row.skills.filter((s): s is string => typeof s === "string" && s !== "") : [],
+    country: row.country ?? "",
+    state: row.state ?? "",
+    city: row.city ?? "",
+    openingCode: row.opening_code ?? "",
   };
 }
 
@@ -107,20 +120,53 @@ export function listLiveOpenings(
     .sort((a, b) => (b.postedOn ?? "").localeCompare(a.postedOn ?? ""));
 }
 
-/** Case-insensitive; every whitespace-separated term must appear somewhere in the opening. */
-export function matchesQuery(opening: PublicOpening, query: string): boolean {
+/** Fields shared by guest (`PublicOpening`) and ranked (`ResumeMatchRow`) free-text search. */
+export interface SearchableOpeningFields {
+  id?: string | null;
+  title?: string | null;
+  designation?: string | null;
+  department?: string | null;
+  company?: string | null;
+  location?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  employmentType?: string | null;
+  hiringType?: string | null;
+  openingCode?: string | null;
+  skills?: Array<string | null | undefined>;
+}
+
+/**
+ * Case-insensitive; every whitespace-separated term must appear somewhere in the opening's
+ * searchable text (id, opening code, title, designation, department, company, branch location,
+ * country, state, city, employment type, hiring type or skills). Mirrors
+ * `recruitment.api.v1.policy.matches_search`, so guest, logged-in and ranked views match the same words.
+ */
+export function matchesOpeningSearch(fields: SearchableOpeningFields, query: string): boolean {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
   const haystack = [
-    opening.title,
-    opening.designation,
-    opening.department,
-    opening.company,
-    opening.location,
-    opening.employmentType,
-    opening.hiringType,
+    fields.id,
+    fields.openingCode,
+    fields.title,
+    fields.designation,
+    fields.department,
+    fields.company,
+    fields.location,
+    fields.country,
+    fields.state,
+    fields.city,
+    fields.employmentType,
+    fields.hiringType,
+    ...(fields.skills ?? []),
   ]
+    .filter(Boolean)
     .join(" ")
     .toLowerCase();
   return terms.every((term) => haystack.includes(term));
+}
+
+export function matchesQuery(opening: PublicOpening, query: string): boolean {
+  return matchesOpeningSearch(opening, query);
 }

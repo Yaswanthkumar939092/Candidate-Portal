@@ -126,6 +126,14 @@ vi.mock("@/lib/hooks/useAcationCenter", () => ({
   }),
   useCandidateRaiseRequest: vi.fn().mockReturnValue({
     mutate: vi.fn(),
+    mutateAsync: vi.fn().mockResolvedValue({ status: "success", name: "CR-1" }),
+  }),
+  useRaiseRequestTypes: vi.fn().mockReturnValue({
+    types: [
+      { value: "General", label: "General" },
+      { value: "Bank Details", label: "Bank Details" },
+    ],
+    isLoading: false,
   }),
 }));
 
@@ -558,7 +566,7 @@ describe("ActionCenterPage – Raise Request Dialog UI", () => {
   it("shows file upload area with instructions", async () => {
     await openDialog();
     expect(screen.getByText(/Click to upload/)).toBeTruthy();
-    expect(screen.getByText(/SVG, PNG, JPG or PDF/)).toBeTruthy();
+    expect(screen.getByText(/PNG, JPG or PDF/)).toBeTruthy();
   });
 
   it("shows Cancel button", async () => {
@@ -742,5 +750,50 @@ describe("ActionCenterPage – Edge Cases", () => {
     
     // The "My Requests" tab should be active, so "Raise Request" button should be visible
     expect(screen.getByRole("button", { name: /Raise Request/i })).toBeTruthy();
+  });
+});
+
+
+// =====================================================================
+//  ACTION CENTER PAGE – REQUEST TYPE LABELS AND TYPES
+// =====================================================================
+describe("ActionCenterPage – request type labels (Candidate Request Type)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  // Spec: CAND-07-A9.6C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-6c)
+  it("shows a stored old code as its label and a new request by the label the server sends", async () => {
+    const { useActionCenterMyRequest } = await import("@/lib/hooks/useAcationCenter");
+    vi.mocked(useActionCenterMyRequest).mockReturnValue({
+      data: [
+        { name: "CR-1", status: "Pending", request_type: "general", request_type_label: "General", creation: "2026-11-27" },
+        { name: "CR-2", status: "Pending", request_type: "joining_date", creation: "2026-11-27" },
+        { name: "CR-3", status: "Pending", request_type: "Bank Details", request_type_label: "Bank Details", creation: "2026-11-27" },
+      ],
+      isLoading: false,
+    } as any);
+
+    renderWithProviders(<ActionCenterPage />);
+    await user.click(screen.getByText("My Requests"));
+
+    expect(screen.getByText("Request Type: General")).toBeTruthy();
+    expect(screen.getByText("Request Type: Extension of Joining Date")).toBeTruthy();
+    expect(screen.getByText("Request Type: Bank Details")).toBeTruthy();
+    expect(screen.queryByText(/Request Type: general/)).toBeNull();
+    expect(screen.queryByText(/joining_date|joining date/)).toBeNull();
+    // Group headings use the same labels: no lowercase "general" heading.
+    expect(screen.queryByText("general")).toBeNull();
+    expect(screen.getByText("Extension of Joining Date")).toBeTruthy();
+  });
+
+  it("asks for the request types only while the Raise Request dialog is open", async () => {
+    const { useRaiseRequestTypes } = await import("@/lib/hooks/useAcationCenter");
+    renderWithProviders(<ActionCenterPage />);
+    expect(vi.mocked(useRaiseRequestTypes)).toHaveBeenLastCalledWith(false);
+
+    await user.click(screen.getByText("My Requests"));
+    await user.click(screen.getByRole("button", { name: /Raise Request/i }));
+
+    expect(vi.mocked(useRaiseRequestTypes)).toHaveBeenLastCalledWith(true);
+    expect(await screen.findByText("Bank Details")).toBeTruthy();
   });
 });

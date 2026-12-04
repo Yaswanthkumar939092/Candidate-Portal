@@ -28,6 +28,12 @@ import {
   reviewDeclarationSchema,
   type ReviewDeclarationData,
 } from "@/lib/validation/onboarding-schemas";
+import { validateJobAppField } from "@/lib/validation/job-application-validation";
+import {
+  buildReviewSummary,
+  formatFieldValue,
+  formatStepLabel,
+} from "@/lib/utils/job-application-display";
 
 interface JobApplicationReviewStepProps {
   completedSteps: Set<string>;
@@ -36,6 +42,8 @@ interface JobApplicationReviewStepProps {
   jobID: string;
   onSubmitSuccess?: () => void;
   isCampus?: boolean;
+  /** Set when the candidate may not apply (JAF-8): shown here and Submit stays disabled. */
+  applyBlockedMessage?: string | null;
 }
 
 export function JobApplicationReviewStep({
@@ -45,6 +53,7 @@ export function JobApplicationReviewStep({
   jobID,
   onSubmitSuccess,
   isCampus = false,
+  applyBlockedMessage = null,
 }: JobApplicationReviewStepProps) {
   const { tabs, stepData } = useJobApp();
   const { user } = useAuth();
@@ -71,31 +80,43 @@ export function JobApplicationReviewStep({
 
   const declarationAccepted = watch("declaration_accepted");
 
-  const getMissingRequiredFields = (tab: any, key: string) => {
+  // Required fields left empty, and filled fields that break a field rule (e.g. a CTC under
+  // 6 digits, JAF-6). A draft can pre-fill a step the candidate never re-validated, so the
+  // review step checks both before it lets the application go.
+  const getStepProblems = (tab: any, key: string) => {
     const data = stepData[key] || {};
     const missing: string[] = [];
+    const invalid: string[] = [];
     tab.sections.forEach((section: any) => {
       section.fields.forEach((field: any) => {
         if (field.hidden) return;
+        const val = data[field.fieldname];
         if (field.reqd || field.is_mandatory) {
-          const val = data[field.fieldname];
           if (val === undefined || val === null || val === "" || (Array.isArray(val) && val.length === 0)) {
             missing.push(field.label);
+            return;
           }
         }
+        const ruleError = validateJobAppField(field, val);
+        if (ruleError) invalid.push(ruleError.message);
       });
     });
-    return missing;
+    return { missing, invalid };
   };
 
   const stepsWithMissingFields = tabs
     .map((tab: any, idx: number) => {
       const rawKey = tab.tab || `Step ${idx + 1}`;
       const key = rawKey.toLowerCase().replace(/\s+/g, "_");
-      const missing = getMissingRequiredFields(tab, key);
-      return { tab, originalIdx: idx, key, missing };
+      const { missing, invalid } = getStepProblems(tab, key);
+      return { tab, originalIdx: idx, key, missing, invalid };
     })
-    .filter(({ missing }) => missing.length > 0);
+    .filter(({ missing, invalid }) => missing.length > 0 || invalid.length > 0);
+
+  // Original wording unless a filled field breaks a rule, so the message matches what is listed.
+  const problemHeadline = stepsWithMissingFields.some(({ invalid }: { invalid: string[] }) => invalid.length > 0)
+    ? "Please complete or correct these fields before submitting."
+    : "Please complete all required fields before submitting.";
 
   const shouldShowErrorBox = stepsWithMissingFields.length > 0 && (!isCampus || showValidationErrors);
 
@@ -172,23 +193,18 @@ export function JobApplicationReviewStep({
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
             <div>
               <p className="text-sm font-medium text-destructive">
-                Please complete all required fields before submitting.
+                {problemHeadline}
               </p>
               <div className="mt-2 flex flex-col gap-2">
                 {stepsWithMissingFields.map(
-                  ({ tab, originalIdx, missing }: { tab: any; originalIdx: number; missing: string[] }) => (
-                    <div key={tab.tab || `Step ${originalIdx + 1}`} className="flex flex-col sm:flex-row sm:items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => goToStep(originalIdx)}
-                        className="text-xs text-destructive underline hover:no-underline font-bold text-left"
-                      >
-                        {tab.tab || `Step ${originalIdx + 1}`}
-                      </button>
-                      <span className="text-xs text-destructive/80 font-medium">
-                        : Missing: {missing.join(", ")}
-                      </span>
-                    </div>
+                  ({ tab, originalIdx, missing, invalid }: { tab: any; originalIdx: number; missing: string[]; invalid: string[] }) => (
+                    <StepProblem
+                      key={tab.tab || `Step ${originalIdx + 1}`}
+                      label={formatStepLabel(tab.tab) || `Step ${originalIdx + 1}`}
+                      missing={missing}
+                      invalid={invalid}
+                      onGo={() => goToStep(originalIdx)}
+                    />
                   ),
                 )}
               </div>
@@ -203,55 +219,37 @@ export function JobApplicationReviewStep({
             const isExpanded = expandedSection === key;
             const data = stepData[key];
 
-            const getSummary = () => {
-              if (!data) return "";
-              const values = tab.sections
-                .flatMap((s: any) => s.fields)
-                .filter((f: any) => !f.hidden && f.fieldtype !== "Table")
-                .map((f: any) => data[f.fieldname])
-                .filter((v: any) => v && typeof v === "string")
-                .slice(0, 3);
-              if (values.length > 0) {
-                return (values as string[]).join(" ");
-              }
-              const tableField = tab.sections
-                .flatMap((s: any) => s.fields)
-                .find((f: any) => f.fieldtype === "Table");
-              if (tableField) {
-                const items = data[tableField.fieldname] as unknown[];
-                if (Array.isArray(items) && items.length > 0) {
-                  return `${items.length} ${tableField.label} Added`;
-                }
-                return `No ${tableField.label} Added`;
-              }
-              return "";
-            };
-
-            const summary = getSummary();
+            const summary = buildReviewSummary(
+              tab.sections.flatMap((sec: any) => sec.fields),
+              data,
+            );
 
             return (
               <div key={key}>
+                {/* Title and summary are separate lines on narrow screens and share the row from
+                    `sm` up; the title wraps and is never pushed out by the summary (JAF-5). */}
                 <button
                   type="button"
                   onClick={() => toggleSection(key)}
-                  className="flex w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-muted/50"
+                  aria-expanded={isExpanded}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50"
                 >
-                  <span className="text-[15px] font-bold text-foreground">
-                    {tab.tab || `Step ${idx + 1}`}
-                  </span>
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <span data-testid="review-row-title" className="min-w-0 break-words text-[15px] font-bold text-foreground">
+                      {formatStepLabel(tab.tab) || `Step ${idx + 1}`}
+                    </span>
                     {summary && (
-                      <span className="text-xs text-muted-foreground max-w-xs truncate">
+                      <span data-testid="review-row-summary" className="min-w-0 truncate text-xs text-muted-foreground sm:max-w-[60%] sm:text-right">
                         {summary}
                       </span>
                     )}
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 text-muted-foreground transition-transform",
-                        isExpanded && "rotate-180",
-                      )}
-                    />
                   </div>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+                      isExpanded && "rotate-180",
+                    )}
+                  />
                 </button>
 
                 {isExpanded && (
@@ -259,8 +257,8 @@ export function JobApplicationReviewStep({
                     <div className="space-y-4 text-sm text-muted-foreground">
                       {tab.sections.map((s: any, sIdx: number) => (
                         <div key={sIdx}>
-                          <p className="font-extrabold text-sm text-foreground uppercase tracking-wider mb-2">
-                            {s.section}
+                          <p className="font-extrabold text-sm text-foreground uppercase tracking-wider mb-2 break-words">
+                            {formatStepLabel(s.section)}
                           </p>
                           <div className="space-y-1 ml-1">
                             {s.fields.map((f: any) => {
@@ -320,7 +318,7 @@ export function JobApplicationReviewStep({
                                   <span className="font-semibold text-foreground mr-1">
                                     {f.label}:
                                   </span>
-                                  {isMonetaryField(f) ? <AmountDisplay value={val} /> : String(val)}
+                                  {isMonetaryField(f) ? <AmountDisplay value={val} /> : formatFieldValue(f, val) || String(val)}
                                 </p>
                               );
                             })}
@@ -390,27 +388,29 @@ export function JobApplicationReviewStep({
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
               <div>
                 <p className="text-sm font-medium text-destructive">
-                  Please complete all required fields before submitting.
+                  {problemHeadline}
                 </p>
                 <div className="mt-2 flex flex-col gap-2">
                   {stepsWithMissingFields.map(
-                    ({ tab, originalIdx, missing }: { tab: any; originalIdx: number; missing: string[] }) => (
-                      <div key={tab.tab || `Step ${originalIdx + 1}`} className="flex flex-col sm:flex-row sm:items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => goToStep(originalIdx)}
-                          className="text-xs text-destructive underline hover:no-underline font-bold text-left"
-                        >
-                          {tab.tab || `Step ${originalIdx + 1}`}
-                        </button>
-                        <span className="text-xs text-destructive/80 font-medium">
-                          : Missing: {missing.join(", ")}
-                        </span>
-                      </div>
-                    ),
-                  )}
+                  ({ tab, originalIdx, missing, invalid }: { tab: any; originalIdx: number; missing: string[]; invalid: string[] }) => (
+                    <StepProblem
+                      key={tab.tab || `Step ${originalIdx + 1}`}
+                      label={formatStepLabel(tab.tab) || `Step ${originalIdx + 1}`}
+                      missing={missing}
+                      invalid={invalid}
+                      onGo={() => goToStep(originalIdx)}
+                    />
+                  ),
+                )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {applyBlockedMessage && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              {applyBlockedMessage}
             </div>
           )}
 
@@ -433,7 +433,7 @@ export function JobApplicationReviewStep({
             </Button>
             <Button
               type="submit"
-              disabled={isPending || (!isCampus && stepsWithMissingFields.length > 0)}
+              disabled={isPending || !!applyBlockedMessage || (!isCampus && stepsWithMissingFields.length > 0)}
               onClick={(e) => {
                 if (isCampus && stepsWithMissingFields.length > 0) {
                   setShowValidationErrors(true);
@@ -448,6 +448,34 @@ export function JobApplicationReviewStep({
           </div>
         </form>
       </section>
+    </div>
+  );
+}
+
+function StepProblem({
+  label,
+  missing,
+  invalid,
+  onGo,
+}: {
+  label: string;
+  missing: string[];
+  invalid: string[];
+  onGo: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline">
+      <button
+        type="button"
+        onClick={onGo}
+        className="text-xs text-destructive underline hover:no-underline font-bold text-left"
+      >
+        {label}
+      </button>
+      <span className="text-xs text-destructive/80 font-medium break-words">
+        {missing.length > 0 && <>: Missing: {missing.join(", ")}</>}
+        {invalid.length > 0 && <>{missing.length > 0 ? "; " : ": "}{invalid.join("; ")}</>}
+      </span>
     </div>
   );
 }

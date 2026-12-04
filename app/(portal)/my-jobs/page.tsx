@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import {
   ChevronRight,
   Trash2,
@@ -30,10 +30,21 @@ import { toast } from "sonner";
 import { SAVED_AND_DRAFTS_ENABLED } from "@/lib/careers/milestone";
 import { applyJobPath } from "@/lib/careers/job-route";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChooseJobDialog } from "@/components/jobs/choose-job-dialog";
 
 // Mock data for draft applications removed in favor of real API
 
+// useSearchParams needs a Suspense boundary for the build to prerender the page shell.
 export default function MyJobsPage() {
+  return (
+    <Suspense fallback={null}>
+      <MyJobsContent />
+    </Suspense>
+  );
+}
+
+function MyJobsContent() {
   const { user } = useAuth();
   const userEmail = user?.email || user?.user_metadata?.email || "";
   const { data: response, isLoading, error } = useApplicantStatus(userEmail);
@@ -44,6 +55,10 @@ export default function MyJobsPage() {
   } = useGetAllDrafts(SAVED_AND_DRAFTS_ENABLED ? userEmail : "");
   const { mutate: deleteDraft, isPending: isDeletingDraft } =
     useDeleteDraftJobApplicant();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // A draft made from an email has no Job Opening: the candidate chooses one before resuming it.
+  const [choosingJob, setChoosingJob] = useState(false);
 
   const apiData = response?.data;
   const drafts = draftsResponse?.data || [];
@@ -59,14 +74,29 @@ export default function MyJobsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [applyFormOpen, setApplyFormOpen] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"applied" | "drafts" | "saved">(
-    "applied",
-  );
-
   // Derive applied count from API applications array
   const appliedCount = apiData?.applications?.length ?? 0;
   const draftCount = drafts.length;
   const savedCount = savedJobsDetails.length;
+
+  // The tab the candidate picked. Until they pick one, the page chooses: Applied Jobs, unless
+  // there are no applications and at least one draft, then Draft Applications. The choice waits
+  // for both lists to load so it does not flip as they arrive, and it stays on Applied Jobs when
+  // the applications request failed (the error message is shown on that tab). A pick by the
+  // candidate always wins.
+  const [pickedTab, setPickedTab] = useState<"applied" | "drafts" | "saved" | null>(
+    null,
+  );
+  const defaultTab: "applied" | "drafts" =
+    !isLoading && !error && !isLoadingDrafts && appliedCount === 0 && draftCount > 0
+      ? "drafts"
+      : "applied";
+  // A link such as Home's "application waiting" alert opens the page with ?tab=drafts (OPS-1110, TAB-9).
+  // It counts as a choice made before the page loaded, so it beats the default but not a later click.
+  const requestedTab: "drafts" | null =
+    SAVED_AND_DRAFTS_ENABLED && searchParams?.get("tab") === "drafts" ? "drafts" : null;
+  const activeTab = pickedTab ?? requestedTab ?? defaultTab;
+  const setActiveTab = setPickedTab;
 
   const handleDeleteDraft = (jobId: string) => {
     deleteDraft(
@@ -271,7 +301,7 @@ export default function MyJobsPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="space-y-1">
                           <h3 className="text-base font-semibold text-foreground">
-                            {draft.job_title || draft.job_opening}
+                            {draft.job_title || draft.job_opening || "Application started from your email"}
                           </h3>
                           <div className="flex flex-wrap items-center gap-2">
                             {draft.company && (
@@ -327,23 +357,35 @@ export default function MyJobsPage() {
 
                     {/* Actions */}
                     <div className="flex items-center justify-between pt-1">
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => handleDeleteDraft(draft.job_opening)}
-                        disabled={isDeletingDraft}
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:ring-destructive"
-                        title="Discard Draft"
-                        aria-label="Discard Draft"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                      <Button size="sm" className="gap-1" asChild>
-                        <Link href={applyJobPath(draft.job_opening)}>
-                          Resume Application
+                      {/* A draft with no opening is HR's intake record (made from an email): it is not discarded here. */}
+                      {draft.job_opening ? (
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          onClick={() => handleDeleteDraft(draft.job_opening)}
+                          disabled={isDeletingDraft}
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive focus:ring-destructive"
+                          title="Discard Draft"
+                          aria-label="Discard Draft"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : (
+                        <span aria-hidden="true" />
+                      )}
+                      {draft.job_opening ? (
+                        <Button size="sm" className="gap-1" asChild>
+                          <Link href={applyJobPath(draft.job_opening)}>
+                            Resume Application
+                            <ChevronRight className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                      ) : (
+                        <Button size="sm" className="gap-1" onClick={() => setChoosingJob(true)}>
+                          Choose a job
                           <ChevronRight className="h-4 w-4" />
-                        </Link>
-                      </Button>
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -434,6 +476,17 @@ export default function MyJobsPage() {
             : null
         }
       />
+    {choosingJob && (
+        <ChooseJobDialog
+          open
+          onOpenChange={setChoosingJob}
+          email={userEmail}
+          onChoose={(jobOpening) => {
+            setChoosingJob(false);
+            router.push(applyJobPath(jobOpening));
+          }}
+        />
+      )}
     </div>
   );
 }

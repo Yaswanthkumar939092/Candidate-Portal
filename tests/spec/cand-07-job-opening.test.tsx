@@ -49,11 +49,16 @@ describe("job application form loading", () => {
     })
 
     await jobApplicationService.getJobApplicationForm("CAND-TEST-OPN-0001", true, "CAND-TEST-0001@example.invalid", "CAND-TEST-CINV-0001")
-    expect(get).toHaveBeenNthCalledWith(2, "recruitment.api.channels.campus.get_application_fields", {
+    // The v1 form also reads the candidate's saved draft (call 2, OPS-1098); the campus form does not.
+    expect(get).toHaveBeenNthCalledWith(2, "recruitment.api.v1.candidate.get_draft", {
+      opening: "CAND-TEST-OPN-0001",
+    })
+    expect(get).toHaveBeenNthCalledWith(3, "recruitment.api.channels.campus.get_application_fields", {
       opening: "CAND-TEST-OPN-0001",
       email: "CAND-TEST-0001@example.invalid",
       campus_invite: "CAND-TEST-CINV-0001",
     })
+    expect(get).toHaveBeenCalledTimes(3)
   })
 
   // Spec: CAND-07-A9.1C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-1c)
@@ -107,19 +112,16 @@ describe("job application form loading", () => {
 
 describe("candidate raise request listing", () => {
   // Spec: CAND-07-A9.2A (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-2a)
-  // Characterization: pins current behaviour, not endorsed.
-  it("asks the Candidate Raise Request resource with a percent-encoded doctype and returns only the data field", async () => {
-    resource.mockResolvedValue({ data: [{ name: "CAND-TEST-REQ-0001" }] })
-    const rows = await ActionCenterMyRequestService.getActionCenterMyRequestService(3, 5, "CAND-TEST-0001@example.invalid")
+  it("asks the named Raise Request method for the signed-in candidate and returns only the items", async () => {
+    get.mockResolvedValue({ status: "success", items: [{ name: "CAND-TEST-REQ-0001" }] })
+    const rows = await ActionCenterMyRequestService.getActionCenterMyRequestService(3, 5)
 
     expect(rows).toEqual([{ name: "CAND-TEST-REQ-0001" }])
-    expect(resource).toHaveBeenCalledWith("Candidate%20Raise%20Request", {
-      method: "GET",
-      page: 3,
-      limit: 5,
-      fields: ["*"],
-      filters: [["candidate_email", "=", "CAND-TEST-0001@example.invalid"]],
+    expect(get).toHaveBeenCalledWith("recruitment.api.candidate_raise_request.get_my_raise_requests", {
+      page: "3",
+      limit: "5",
     })
+    expect(resource).not.toHaveBeenCalled()
   })
 })
 
@@ -145,6 +147,7 @@ describe("opening list hook", () => {
       "engineer",
       "CAND-TEST-0001@example.invalid",
       undefined,
+      null,
     ])
   })
 

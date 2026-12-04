@@ -24,7 +24,7 @@ What the backend does with any of these calls — who may read a proposal, how a
 
 ## 2. Boundaries
 
-- In: `lib/services/{jobOffer,jobOpeningService,action-center,savedJobsService,pre-offer,profileService,ctc-proposal,direct-applicant-form,home,survey,email,sso,sync,frappe-env,employee-detection,onboarding}.ts` and `lib/hooks/{useJobOffer,useJobOpening,useSavedJobs,useAcationCenter,usePreOfferForm,useCtcProposal,useDirectApplicantForm,useUpdateProfile,useChangePassword,useHomeContent,useSurvey,useDebounce,useNonWorkingDays,useExternalConsentHandoff,usePublicBranding,usePublicOpenings}.ts`.
+- In: `lib/services/{jobOffer,jobOpeningService,action-center,savedJobsService,pre-offer,profileService,ctc-proposal,direct-applicant-form,careers-upload,home,survey,email,sso,sync,frappe-env,employee-detection,onboarding}.ts` (`careers-upload` added after `Described at`, OPS-1018) and `lib/hooks/{useJobOffer,useJobOpening,useSavedJobs,useAcationCenter,usePreOfferForm,useCtcProposal,useDirectApplicantForm,useUpdateProfile,useChangePassword,useHomeContent,useSurvey,useDebounce,useNonWorkingDays,useExternalConsentHandoff,usePublicBranding,usePublicOpenings}.ts`.
 - Out: `lib/frappe-api.ts`, `lib/frappe-base.ts`, `lib/frappe-error.ts`, `lib/services/{feature-flags,candidate-branding,auth-page-content,uploadProofFile}.ts` and `lib/hooks/useCandidateFeatureFlags.ts` are SPEC-CAND-02. `lib/hooks/useCandidateBranding.ts` and `lib/hooks/useAuthPageContent.ts` wrap the two services SPEC-CAND-02 A5.1 and A5.2 describe, so they are out here; what SPEC-CAND-02 does not state is their query keys, stale times and `retry` setting (section 10). `lib/auth.ts` and `lib/hooks/useAuthSettings.ts` are SPEC-CAND-03. `lib/hooks/useDashboard.ts`, `lib/services/dashboard.ts`, `lib/hooks/useApplicantStatus.ts`, `lib/services/applicantStatusService.ts` and `lib/utils/dpdp-consent.ts` are SPEC-CAND-04. `lib/services/candidate-onboarding.ts`, `link-field.ts` and the onboarding hooks are SPEC-CAND-05. Every page and component that calls these hooks is out: this clause stops at the hook's return value.
 - Neighbouring clauses: SPEC-CAND-02 for how `FrappeAPI` builds a request and turns a failure into an `Error`; SPEC-CAND-04 for `lib/utils/dpdp-consent.ts`, whose helpers `useExternalConsentHandoff` calls.
 - Extension points: a new backend call is a new method on an existing service object plus a hook that names a new query key.
@@ -106,16 +106,18 @@ What the backend does with any of these calls — who may read a proposal, how a
 - A9.3: `getJobApplicationForm` picks the campus or careers `get_application_fields` method from `isCampus`, sends `opening` when a job is named and `email`/`campus_invite` only in the campus case, and remaps every returned field into the form shape; any error is logged as `API ERROR:` and answered with `{ fields: [] }` (`lib/services/jobOpeningService.ts:102-139`). [CAND-07-A9.1A] [CAND-07-A9.1B] [CAND-07-A9.3G]
 - A9.4: `draftJobApplicantService.getAllDrafts` gets `recruitment.api.channels.careers.get_draft` with `job_applicant_email`; `deleteDraftJobApplicant` posts `job_applicant_email` and `job_opening` to `.delete_draft` (`lib/services/jobOpeningService.ts:50-75`). [CAND-07-A9.3F]
 - A9.5: `ActionCenterDataService.getActionCenterData` gets `recruitment.api.action_center.get_action_center_items` with `candidate_email` (`lib/services/action-center.ts:4-9`). [CAND-07-A9.4A]
-- A9.6: `ActionCenterMyRequestService` reads the Candidate Raise Request resource with the doctype spelled `Candidate%20Raise%20Request` — already percent-encoded before `FrappeAPI` builds the URL — asking for all fields filtered on `candidate_email`, and returns only the reply's `data` field; `CandidateRaiseRequestService` posts a new request with the unencoded spelling `Candidate Raise Request` and also returns `data` (`lib/services/action-center.ts:12-34`). Both strings are interpolated into the URL and handed to `fetch`, which percent-encodes the space itself, so the two spellings produce the same request path (`lib/frappe-api.ts:158,183`). [CAND-07-A9.2A] [CAND-07-A9.4B]
+- A9.6: `ActionCenterMyRequestService` gets `recruitment.api.candidate_raise_request.get_my_raise_requests` with `page` and `limit` as strings, no e-mail (the server uses the signed-in candidate), and returns the reply's `items`; `CandidateRaiseRequestService` posts one multipart form (`request_type`, `description`, optional `file`) to `recruitment.api.candidate_raise_request.create_raise_request` with the session cookie and returns the reply's `message` (`lib/services/action-center.ts`). The generic `/api/resource/Candidate Raise Request` route is not used: the proxy never opened it. [CAND-07-A9.2A] [CAND-07-A9.4B]
+- A9.6A: Raise a Request types are not fixed in the portal. HR keeps them in cn-recruitment's Candidate Request Type master; `RaiseRequestTypeService.getRequestTypes` gets `recruitment.api.candidate_raise_request.get_request_types` (session only, no arguments) and returns its `items` as `{ value, label }`, dropping entries without a non-blank string `value` and using `value` for a blank `label`; a reply without an `items` array throws "Request types could not be read." (`lib/services/action-center.ts`). Request cards show `requestTypeLabel(request_type, request_type_label)`: the server's `request_type_label`, else the label of an old code from `LEGACY_REQUEST_TYPE_LABELS` (`general` → General, `document` → Document Request, `leave` → Leave Request, `salary` → Salary Related, `joining_date` → Extension of Joining Date, `other` → Other), else the stored value in title case by `capitaliseWords` (underscores to spaces, each word's first letter capitalised with the rest kept as typed, so acronyms survive, and a, an, and, as, at, by, for, in, of, on, or, the, to kept lowercase unless first: `date change` → Date Change, `PF transfer` → PF Transfer), else General. The backend applies the same rule to the names HR saves and to `request_type_label`, so new requests store a capitalised name and existing rows are shown capitalised without being rewritten; the group heading uses the same label (`lib/action-center-labels.ts`, `app/(portal)/action-center/page.tsx`). Before this, cards showed the stored code with underscores replaced, so "general" and "joining date". [CAND-07-A9.6A] [CAND-07-A9.6B] [CAND-07-A9.6C] [CAND-07-A9.6D]
 - A9.7: `SavedJobsService.getSavedJobs` gets `recruitment.api.channels.careers.get_saved_job_openings` with `candidate_email`; `toggleSavedJob` posts `candidate_email` and `job_opening` to `.toggle_saved_job_opening` (`lib/services/savedJobsService.ts:3-23`). [CAND-07-A9.5A] [CAND-07-A9.5B]
 
 ### A10: Job opening, saved job and action centre hooks
 
-- A10.1: `useJobOpening` keys on `["job-opening", page, limit, searchTerm, email, campusInvite]` and runs unless `enabled` is explicitly false (`lib/hooks/useJobOpening.ts:26,49`). [CAND-07-A10.1A]
+- A10.1: `useJobOpening` keys on `["job-opening", page, limit, searchTerm, email, campusInvite, filters ?? null]` (the last is the PWHR-3057 Open Jobs filters) and runs unless `enabled` is explicitly false (`lib/hooks/useJobOpening.ts:26,49`). [CAND-07-A10.1A]
 - A10.2: With a `campusInvite` it calls the campus method instead, copies `name` from `job_opening` for every opening, and builds a single-page `pagination` object whose `limit` is the opening count or 10 when there are none (`lib/hooks/useJobOpening.ts:28-46`). [CAND-07-A10.1B] [CAND-07-A10.3A]
 - A10.3: `useCreateJobApplicant` invalidates `["job-opening"]` on success and logs an error otherwise; `useDeleteDraftJobApplicant` only logs, on both paths; `useGetAllDrafts` keys on `["all-drafts", email]`, waits for an e-mail and sets `retry: false`; `useJobApplicationForm` keys on six values including an unused `form_name` and has no gate, so it runs with no job named (`lib/hooks/useJobOpening.ts:53-89`). [CAND-07-A10.3B] [CAND-07-A10.3C] [CAND-07-A10.3D] [CAND-07-A10.3E] [CAND-07-A10.3F]
 - A10.4: `useGetSavedJobs` keys on `["saved-jobs", email]`, waits for an e-mail and sets `retry: false`; `useToggleSavedJob` invalidates `["saved-jobs", email]` and `["job-opening"]` (`lib/hooks/useSavedJobs.ts:4-22`). [CAND-07-A10.2A] [CAND-07-A10.2B] [CAND-07-A10.2C]
 - A10.5: `useActionCenter` keys on `["action-center", userEmail]` with no gate; `useActionCenterMyRequest` keys on `["action-center-my-request", page, limit, userEmail]` and waits for an e-mail; `useCandidateRaiseRequest` only logs on success and on error (`lib/hooks/useAcationCenter.ts:6-37`). (Section 10: existing tests cover these three and are not mapped here.)
+- A10.6: `useRaiseRequestTypes(open)` keys on `["raise-request-types"]`, runs only while the Raise a Request dialog is open, caches for five minutes and does not retry. It returns `{ types, isLoading }`: HR's list (possibly empty) once loaded; `FALLBACK_REQUEST_TYPES` (the six old codes with their labels, which both an older backend and the current one accept) when the call fails, for example against a backend from before the master or before the proxy allowlisted the method. `RaiseRequestDialog` renders one option per type in the given order and submits the option's `value`; with no `requestTypes` prop it offers the fallback list; while loading the picker is disabled with the placeholder "Loading request types…"; with an empty list it is disabled, reads "No request types available" and says "No request types are set up yet. Please contact HR.", and Submit still answers "Request type is required." (`lib/hooks/useAcationCenter.ts`, `components/action-center/raise-request-dialog.tsx`). [CAND-07-A10.6A] [CAND-07-A10.6B] [CAND-07-A10.6C] [CAND-07-A10.6D]
 
 ### A11: Legacy modules
 
@@ -128,6 +130,17 @@ These modules have no importer in `app/`, `lib/` or `components/` outside the le
 - A11.5: `EmailService.sendBulkEmails` sends each message in turn and counts it as sent or failed from the boolean the per-template send returned, waiting `delayMs` between messages when that is above zero; a message that throws out of the send is logged and counted as failed by the loop's own `catch` (`lib/services/email.ts:215-257`). `sendEmail` swallows a rejected transport and returns false itself, so a refused send reaches the `success === false` branch rather than that `catch` (`lib/services/email.ts:141-148,239-243`). [CAND-07-A11.4A]
 - A11.6: `InternalEmployeeDetector.detectInternal` tries the Supabase `company_domains` table first and falls back to a Frappe Employee lookup, which is skipped silently when Frappe is unreachable (`lib/services/employee-detection.ts:18-34,39-48,54-59`). [CAND-07-A11.5A]
 - A11.7: `OnboardingService.submitForReview` throws `No onboarding data found` with no record, and `Missing required steps: <names>` listing every one of the seven required steps that holds no data (`lib/services/onboarding.ts:49-69`). [CAND-07-A11.6A]
+
+
+
+### A12: Careers application file upload
+
+Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those of `main` `77b7f36`.
+
+- A12.1: `uploadApplicationFile(file, fieldname, jobOpening?)` posts one multipart `FormData` with `fieldname`, `job_opening` only when given, and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.careers.upload_application_file`, with `credentials: "include"` and `Accept: application/json`, and returns the reply's `message.data` (`{ file_url, file_name }`) (`lib/services/careers-upload.ts:13-38`). It does not call Frappe's generic `upload_file`, which the proxy does not forward (SPEC-CAND-02 A3.9). [CAND-07-A12.1A]
+- A12.2: When the reply is not OK, has no `message`, has `message.success === false` or has no `message.data.file_url`, it throws an `Error` carrying the server's `message.message` when that is non-blank, otherwise `frappeErrorMessage(body, "Upload failed. Please try again.")`; a body that is not JSON is swallowed and gives the fallback text (`lib/services/careers-upload.ts:30-37`). [CAND-07-A12.1B] [CAND-07-A12.1C]
+- A12.4: `uploadPreOfferFile(file, fieldname, jobApplicant)` is the same request for the pre-offer form of the Action Center: one multipart `FormData` with `job_applicant`, `fieldname` and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file`, with the same success and error handling as A12.1 and A12.2 (`lib/services/careers-upload.ts:13-70`). `PreOfferStep` (`components/pre-offer-form/DynamicField.tsx`) and `PreOfferTableField` (`components/pre-offer-form/ChildTable.tsx`) pass it as the `upload` prop of `FileUploadField` for their `Attach` and `Attach Image` fields and table cells, with the same `accept` list as A12.3. [CAND-07-A12.1D]
+- A12.3: The careers application form (`components/jobs/job-applicant/DynamicField.tsx`) passes this function (with the opening) as the `upload` prop of `FileUploadField` for its `Attach` and `Attach Image` fields, with `accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"` and the help text "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)", except for a campus invite, which keeps the shared uploader and its defaults. No case covers the component wiring (section 10).
 
 ## 4. Data and permissions
 
@@ -175,7 +188,7 @@ No module in this clause is run by a scheduler, and no cron or queue worker ship
 - Security: `useExternalConsentHandoff` sends the candidate to a backend-supplied URL; `isSafeExternalConsentUrl` accepts any absolute `http:` or `https:` URL, so the backend chooses the destination host without an allowlist in this repo (`lib/hooks/useExternalConsentHandoff.ts:35,54`, `lib/utils/dpdp-consent.ts:48-56`). The validation itself is SPEC-CAND-04.
 - Security: no module here writes to `localStorage`, `sessionStorage` or a cookie (`lib/hooks/useJobOffer.ts:5-149`).
 - Security: `jobApplicationService.getJobApplicationForm` logs the whole error object to the console, which in a browser puts the backend's message into the devtools log (`lib/services/jobOpeningService.ts:135`).
-- Security: `ActionCenterMyRequestService` passes a pre-encoded doctype into `FrappeAPI.getresourceDocumentData`, which builds the URL by interpolation and hands it to `fetch`; a value holding a `?` or `#` would not survive that interpolation, and the sibling create path interpolates the unencoded spelling (`lib/services/action-center.ts:14,28`, `lib/frappe-api.ts:158,183`).
+- Security: Raise Request no longer uses `FrappeAPI.getresourceDocumentData`; the two services call the named methods `get_my_raise_requests` and `create_raise_request`, which take no e-mail, so a candidate cannot name another candidate in the request (`lib/services/action-center.ts`).
 - Security: file uploads here go through `directApplicantFormService.uploadFile`, which sends the `File` as-is with no type or size check in the client; what is accepted is decided by `recruitment.api.direct_applicant_portal.upload_my_file` (`lib/services/direct-applicant-form.ts:64-71`).
 - Security (legacy): `FrappeClient` puts the API key and secret in an `Authorization` header and, without them, posts the username and password to `/api/method/login` and keeps the returned `sid` in memory (`lib/services/frappe-env.ts:40-45,55-76`).
 - Performance: `useConsentSessionStatus` issues one request every three seconds for as long as the return page is open; it stops only when `consent_given` is truthy, so a declined, expired or errored reply keeps the poll running, and the single call site never supplies the `enabled` argument. It does stop in a background tab (`lib/hooks/useJobOffer.ts:101,144-147`, `app/(portal)/job_offer/consent/return/page.tsx:63,80-82`). Issue: PWHR-1773.
@@ -191,7 +204,7 @@ No module in this clause is run by a scheduler, and no cron or queue worker ship
 
 - G1: The six legacy modules have no importer outside the legacy set. A script that read every `from "…"`, `import("…")` and `require("…")` specifier in the 234 `.ts`, `.tsx`, `.js`, `.jsx` and `.mjs` files under `app/`, `lib/`, `components/` and `types/` at `Described at` found zero importers of `lib/services/email.ts`, `lib/services/sso.ts`, `lib/services/sync.ts`, `lib/services/employee-detection.ts` and `lib/services/onboarding.ts`, and three importers of `lib/services/frappe-env.ts` — `lib/services/employee-detection.ts:2`, `lib/services/onboarding.ts:2` and `lib/services/sync.ts:3`, all legacy themselves. The repo has no `middleware.ts`, and the root config `next.config.ts` was outside the scanned set. Issue: PWHR-1515 (SPEC-CAND-02 G5).
 - G2: Not a defect; premise withdrawn. An earlier draft of this clause read `appl && enabled ? … : null` as yielding the empty string for `useJobOfferPdf("")` and `useCultureBookPdf("")`. It does not: `""` is falsy, the conditional takes its else branch and both hooks return `pdfUrl: null` (`lib/hooks/useJobOffer.ts:20,25`). The guard a caller needs — `pdfUrl !== null` — is therefore exact, and the behaviour is benign. PWHR-1553 was filed on the withdrawn reading and needs re-triage; no code change is asked for here.
-- G3: Not a defect; premise withdrawn. `ActionCenterMyRequestService` names the doctype `Candidate%20Raise%20Request` while `CandidateRaiseRequestService` names the same doctype `Candidate Raise Request` (`lib/services/action-center.ts:14,28`). An earlier draft read `FrappeAPI.getresourceDocumentData` as sending only the first spelling, because it interpolates the value into the URL without encoding it (`lib/frappe-api.ts:158`). The interpolated string is then handed to `fetch`, which percent-encodes the space itself, so both spellings reach the server with the same `%20` path (`lib/frappe-api.ts:183`). Observed by running: `node -e` constructing a `URL` from an `/api/resource/` path with the unencoded spelling, on this checkout at `Described at`, printed a pathname ending `Candidate%20Raise%20Request`, identical to the pre-encoded spelling. The pre-encoding is redundant, not divergent. PWHR-1554 was filed on the withdrawn reading and needs re-triage.
+- G3: Withdrawn. The two doctype spellings no longer exist: Raise Request uses named session-scoped methods instead of the generic resource route (OPS-968). PWHR-1554 was filed on the old reading and needs re-triage.
 - G4: `useJobOpening`'s campus branch builds `pagination.limit` as `openings.length || 10`, so the page size reported to the UI is the row count rather than the requested limit, and 10 when the invite lists nothing (`lib/hooks/useJobOpening.ts:41`). Issue: PWHR-1555.
 - G5: `useJobApplicationForm` takes a `form_name` argument that is only ever placed in the query key; nothing reads it, and no caller passes a meaningful value (`lib/hooks/useJobOpening.ts:81-83`). Not filed: dead parameter.
 - G6: `usePreOfferForm` keys on an object (`{ userEmail }`) rather than a string, so the key only matches another object with the same shape; `useSubmitPreOffer` rebuilds that object to invalidate it (`lib/hooks/usePreOfferForm.ts:7,31`). It works, but a caller that invalidates `["pre-offer-form", email]` would miss. Not filed: no defect asserted.
@@ -211,7 +224,8 @@ Counts were taken with `grep -c -E '^\s*(it|test)\('` over each file at `Describ
 - A2.1 and A2.3 stale times: the existing hook tests read no caching option; CAND-07-A2.1A and CAND-07-A2.1C pin the five-minute values, and the one-minute, one-hour and ten-minute values of A2.3 are asserted by no test. Not filed: framework config.
 - `tests/lib/services/jobOpeningService.test.ts` (7 tests) and `tests/lib/hooks/useJobOpening.test.tsx` (9 tests): every test is mapped except `useJobOpening fetches data correctly`, `useJobOpening fetches data with search term correctly` and `useJobApplicationForm fetches form correctly`, which are parameter twins of mapped cases. Not mapped; same behaviour class.
 - `tests/components/action-center/Useactioncenter.test.tsx` (8 tests) covers A10.5 — the three action-centre hooks, their query keys and their error paths — and is not mapped here because the file sits under `tests/components/` and belongs to the action-centre component pass. Not filed: PWHR-1368 can map it.
-- A9.5 and A9.6, the action-centre services: `tests/lib/services/action-center.test.ts` has 3 tests, 2 of them mapped; the third (`getActionCenterMyRequestService calls FrappeAPI.getresourceDocumentData correctly`) is superseded by the characterization case CAND-07-A9.2A, which asserts the same call plus the return value. Not mapped; same behaviour class.
+- A9.5 and A9.6, the action-centre services: `tests/lib/services/action-center.test.ts` maps CAND-07-A9.4A and CAND-07-A9.4B; the listing case CAND-07-A9.2A is a characterization test in `tests/spec/cand-07-job-opening.test.tsx`.
+- A12.3, the careers form's use of `uploadApplicationFile` through `FileUploadField`: no component test renders `DynamicField` with an Attach field. Not filed: OPS-1018 pass; the upload itself is covered by A12.1 and A12.2, and a real upload needs the backend method on Operate.
 - A4.1 to A4.8 for `ctc-proposal`: no test file exists for `lib/services/ctc-proposal.ts` or `lib/hooks/useCtcProposal.ts` at `Described at`; `tests/components/ctc-proposal/CtcProposalView.test.tsx` mocks the service. The cases here are all characterization. Not filed: covered by the new cases.
 - A5.5, the `default` fallback of the pre-offer status field and a form with no status field at all: CAND-07-A5.1D pins the `value` path only. Not filed: no test written.
 - A8.1, `useDebounce` with a changing `delay`: the case changes the value only. Not filed: no test written.
@@ -1138,7 +1152,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A9.1B](07-services-and-hooks.md#cand-07-a9-1b) | The e-mail and the invite are sent only when isCampus is true, and the endpoint changes with it. | [`sends the campus e-mail and invite only on the campus endpoint and leaves them off the careers one`](../../../tests/spec/cand-07-job-opening.test.tsx) |
 | [CAND-07-A9.1C](07-services-and-hooks.md#cand-07-a9-1c) | The campus endpoint is used only when isCampus and campus_invite are both set; otherwise the whole payload goes to careers. | [`uses the campus submit endpoint only when the payload carries both the campus flag and the invite`](../../../tests/spec/cand-07-job-opening.test.tsx) |
 | [CAND-07-A9.1D](07-services-and-hooks.md#cand-07-a9-1d) | Page and limit become strings and empty optional values are left out. | [`stringifies the page and limit of the opening list and leaves out an empty search term or e-mail`](../../../tests/spec/cand-07-job-opening.test.tsx) |
-| [CAND-07-A9.2A](07-services-and-hooks.md#cand-07-a9-2a) | The resource call names the percent-encoded doctype with paging and a filter, and only data is returned. | [`asks the Candidate Raise Request resource with a percent-encoded doctype and returns only the data field`](../../../tests/spec/cand-07-job-opening.test.tsx) |
+| [CAND-07-A9.2A](07-services-and-hooks.md#cand-07-a9-2a) | The listing calls the named session-scoped method with paging and returns only items. | [`asks the named Raise Request method for the signed-in candidate and returns only the items`](../../../tests/spec/cand-07-job-opening.test.tsx) |
 | [CAND-07-A9.3A](07-services-and-hooks.md#cand-07-a9-3a) | list_openings is called with page and limit as strings. | [`getJobOpening calls FrappeAPI.get`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.3B](07-services-and-hooks.md#cand-07-a9-3b) | A search term is sent as search_term alongside page and limit. | [`getJobOpening calls FrappeAPI.get with search_term parameter`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.3C](07-services-and-hooks.md#cand-07-a9-3c) | get_invite_openings is called with the invite and the e-mail. | [`getCampusInviteOpenings calls FrappeAPI.get with campus_invite`](../../../tests/lib/services/jobOpeningService.test.ts) |
@@ -1147,9 +1161,13 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A9.3F](07-services-and-hooks.md#cand-07-a9-3f) | delete_draft is posted with the applicant e-mail and the job opening. | [`deleteDraftJobApplicant calls FrappeAPI.post`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.3G](07-services-and-hooks.md#cand-07-a9-3g) | Backend fields are remapped into the form shape, with `reqd` kept under both names, and a null reply yields an empty list. | [`getJobApplicationForm returns data or fallback`](../../../tests/lib/services/jobOpeningService.test.ts) |
 | [CAND-07-A9.4A](07-services-and-hooks.md#cand-07-a9-4a) | get_action_center_items is called with candidate_email. | [`getActionCenterData calls FrappeAPI.get with correct arguments`](../../../tests/lib/services/action-center.test.ts) |
-| [CAND-07-A9.4B](07-services-and-hooks.md#cand-07-a9-4b) | A new request posts to the unencoded doctype and returns only data. | [`createCandidateRaiseRequest calls FrappeAPI.getresourceDocumentData correctly`](../../../tests/lib/services/action-center.test.ts) |
+| [CAND-07-A9.4B](07-services-and-hooks.md#cand-07-a9-4b) | A new request posts one multipart form to the named method and returns the reply. | [`posts one multipart request with the type, description and file, using the session cookie`](../../../tests/lib/services/action-center.test.ts) |
 | [CAND-07-A9.5A](07-services-and-hooks.md#cand-07-a9-5a) | get_saved_job_openings is called with candidate_email. | [`getSavedJobs calls FrappeAPI.get`](../../../tests/lib/services/savedJobsService.test.ts) |
 | [CAND-07-A9.5B](07-services-and-hooks.md#cand-07-a9-5b) | toggle_saved_job_opening is posted with the e-mail and the job id. | [`toggleSavedJob calls FrappeAPI.post`](../../../tests/lib/services/savedJobsService.test.ts) |
+| [CAND-07-A9.6A](07-services-and-hooks.md#cand-07-a9-6a) | Server label first, then the label of an old code, then the stored value, then General. | [`shows the server label, else the label of an old code, else the stored value, else General`](../../../tests/lib/action-center-labels.test.ts) |
+| [CAND-07-A9.6B](07-services-and-hooks.md#cand-07-a9-6b) | The types come from the named method, malformed entries dropped, blank labels filled from the value. | [`reads the enabled request types from the named method and keeps only well-formed ones`](../../../tests/lib/services/action-center.test.ts) |
+| [CAND-07-A9.6C](07-services-and-hooks.md#cand-07-a9-6c) | Cards show labels: an old code as its label, a new request by the server label. | [`shows a stored old code as its label and a new request by the label the server sends`](../../../tests/app/%28portal%29/action-center/page.test.tsx) |
+| [CAND-07-A9.6D](07-services-and-hooks.md#cand-07-a9-6d) | Any other stored value is shown in title case, acronyms and small words kept. | [`title-cases any other stored value, keeping acronyms and small words, so nothing shows in lowercase`](../../../tests/lib/action-center-labels.test.ts) |
 
 <a id="cand-07-a9-1a"></a>
 #### CAND-07-A9.1A: A failed field lookup becomes an empty form
@@ -1196,14 +1214,14 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-2a"></a>
-#### CAND-07-A9.2A: Raise request listing uses a pre-encoded doctype
+#### CAND-07-A9.2A: Raise request listing uses the named session-scoped method
 
-- Precondition: `FrappeAPI.getresourceDocumentData` is mocked to resolve `{ data: [...] }`.
-- Action: Call `getActionCenterMyRequestService` with a page, a limit and an e-mail.
-- Expected result: The returned value is the reply's `data` array; the call named `Candidate%20Raise%20Request` with the method, page, limit, all fields and the `candidate_email` filter `lib/services/action-center.ts:12-24`
-- Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::asks the Candidate Raise Request resource with a percent-encoded doctype and returns only the data field`
+- Precondition: `FrappeAPI.get` is mocked to resolve `{ items: [...] }`.
+- Action: Call `getActionCenterMyRequestService` with a page and a limit.
+- Expected result: The returned value is the reply's `items` array; the call named `recruitment.api.candidate_raise_request.get_my_raise_requests` with `{ page, limit }` as strings and no e-mail `lib/services/action-center.ts`
+- Test: `tests/spec/cand-07-job-opening.test.tsx::asks the named Raise Request method for the signed-in candidate and returns only the items`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. `FrappeAPI` is mocked, so nothing here pins the URL that would reach the server: the sibling create path spells the same doctype unencoded and both spellings produce the same request path (section 9, G3).
+- Known gaps: `FrappeAPI` is mocked, so nothing here pins the URL that reaches the server or the server's own session check (cn-recruitment `test_candidate_raise_request.py`).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3a"></a>
@@ -1297,12 +1315,12 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 <a id="cand-07-a9-4b"></a>
 #### CAND-07-A9.4B: Raise request creation
 
-- Precondition: `FrappeAPI.getresourceDocumentData` is mocked to resolve `{ data: {...} }`.
-- Action: Call `createCandidateRaiseRequest` with a payload.
-- Expected result: The call names `Candidate Raise Request` with `{ method: "POST", data }` and only the reply's `data` is returned `lib/services/action-center.ts:26-34`
-- Test: mapped: `tests/lib/services/action-center.test.ts::createCandidateRaiseRequest calls FrappeAPI.getresourceDocumentData correctly`
+- Precondition: `fetch` is stubbed to resolve `{ ok: true, json: () => ({ message: {...} }) }`.
+- Action: Call `createCandidateRaiseRequest` with a type, a description and a file.
+- Expected result: One POST to `recruitment.api.candidate_raise_request.create_raise_request` with `credentials: "include"` and a `FormData` holding `request_type`, `description` and `file` (no e-mail); the reply's `message` is returned. A refusal becomes an `Error` with the server's message `lib/services/action-center.ts`
+- Test: `tests/lib/services/action-center.test.ts::posts one multipart request with the type, description and file, using the session cookie`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The doctype spelling differs from the listing path but produces the same request path; see section 9, G3. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch` is stubbed; no real HTTP or Frappe backend.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-5a"></a>
@@ -1327,6 +1345,50 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Whether the backend saved or unsaved is decided server-side and not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
+<a id="cand-07-a9-6a"></a>
+#### CAND-07-A9.6A: Request type label
+
+- Precondition: Values: a server label, old codes with and without a label, a new label alone, blank and null.
+- Action: Call `requestTypeLabel` for each.
+- Expected result: General, Bank Details, General, Extension of Joining Date, Salary Related, Leave Request, General, General `lib/action-center-labels.ts`
+- Test: mapped: `tests/lib/action-center-labels.test.ts::shows the server label, else the label of an old code, else the stored value, else General`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Pure function; no request. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a9-6b"></a>
+#### CAND-07-A9.6B: Request types read from the named method
+
+- Precondition: `FrappeAPI.get` resolves five items: two good (one with a blank label), one blank value, one without a value, one null.
+- Action: Call `getRequestTypes`.
+- Expected result: `FrappeAPI.get` was called with `recruitment.api.candidate_raise_request.get_request_types` and no arguments; the result is the two good items, the blank label replaced by the value `lib/services/action-center.ts`
+- Test: mapped: `tests/lib/services/action-center.test.ts::reads the enabled request types from the named method and keeps only well-formed ones`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `FrappeAPI` is mocked; the server's own filtering of disabled types is tested in cn-recruitment `test_candidate_raise_request.py`. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a9-6c"></a>
+#### CAND-07-A9.6C: Request cards show labels
+
+- Precondition: `useActionCenterMyRequest` returns three pending requests: `general` with label General, `joining_date` with no label, and `Bank Details` with its label.
+- Action: Open My Requests.
+- Expected result: The cards read Request Type: General, Extension of Joining Date and Bank Details; no lowercase `general` or `joining_date` text shows `app/(portal)/action-center/page.tsx`
+- Test: mapped: `tests/app/(portal)/action-center/page.test.tsx::shows a stored old code as its label and a new request by the label the server sends`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The hooks module is mocked. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a9-6d"></a>
+#### CAND-07-A9.6D: Other stored values are shown in title case
+
+- Precondition: Stored values without a server label: `date change`, `date_change`, `PF transfer`, `request for leave`; and one with the server label Date Change.
+- Action: Call `requestTypeLabel` and `capitaliseWords` for each.
+- Expected result: Date Change, Date Change, PF Transfer, Request for Leave; `capitaliseWords` gives Extension of Joining Date and Of Course; a server label is returned as sent `lib/action-center-labels.ts`
+- Test: mapped: `tests/lib/action-center-labels.test.ts::title-cases any other stored value, keeping acronyms and small words, so nothing shows in lowercase`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: Pure function; no request. The backend's matching rule (`capitalise_words`) and the guarantee that listing never rewrites stored rows are tested in cn-recruitment `test_candidate_raise_request.py`.
+- Evidence: UNVERIFIED
+
 <a id="cand-07-a10"></a>
 ### CAND-07-A10: Job opening, saved job and action centre hooks
 
@@ -1343,13 +1405,17 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A10.3D](07-services-and-hooks.md#cand-07-a10-3d) | The hook reorders its arguments so the campus flag reaches the service in second place. | [`useJobApplicationForm fetches form correctly with isCampus = true`](../../../tests/lib/hooks/useJobOpening.test.tsx) |
 | [CAND-07-A10.3E](07-services-and-hooks.md#cand-07-a10-3e) | The error callback writes to console.error and nothing else. | [`useCreateJobApplicant onError is called on failure`](../../../tests/lib/hooks/useJobOpening.test.tsx) |
 | [CAND-07-A10.3F](07-services-and-hooks.md#cand-07-a10-3f) | Success logs to console.log and failure logs to console.error. | [`useDeleteDraftJobApplicant callbacks work`](../../../tests/lib/hooks/useJobOpening.test.tsx) |
+| [CAND-07-A10.6A](07-services-and-hooks.md#cand-07-a10-6a) | Types load only while the dialog is open and come back as HR's list. | [`loads the types only once the dialog is open, and returns HR's list`](../../../tests/lib/hooks/useRaiseRequestTypes.test.tsx) |
+| [CAND-07-A10.6B](07-services-and-hooks.md#cand-07-a10-6b) | A failed load offers the built-in list. | [`offers the built-in list when the types cannot be loaded, e.g. an older backend`](../../../tests/lib/hooks/useRaiseRequestTypes.test.tsx) |
+| [CAND-07-A10.6C](07-services-and-hooks.md#cand-07-a10-6c) | The dialog offers exactly the given types in order and submits the chosen value. | [`offers exactly the types it is given, in order, and submits the chosen value`](../../../tests/components/action-center/raise-request-dialog.test.tsx) |
+| [CAND-07-A10.6D](07-services-and-hooks.md#cand-07-a10-6d) | With no enabled type the picker is disabled, the candidate is told to contact HR, and Submit is refused. | [`tells the candidate to contact HR when no type is enabled, and still refuses to submit`](../../../tests/components/action-center/raise-request-dialog.test.tsx) |
 
 <a id="cand-07-a10-1a"></a>
 #### CAND-07-A10.1A: The list hook runs unless explicitly disabled
 
 - Precondition: `FrappeAPI.get` is mocked to resolve an openings object.
 - Action: Render `useJobOpening` with `enabled` false, then with a page, limit, search term and e-mail.
-- Expected result: The first is in fetch status `idle` with no call; the cache then holds `["job-opening", page, limit, searchTerm, email, undefined]` `lib/hooks/useJobOpening.ts:26,49`
+- Expected result: The first is in fetch status `idle` with no call; the cache then holds `["job-opening", page, limit, searchTerm, email, undefined, null]` `lib/hooks/useJobOpening.ts:26,49`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::stays idle only when enabled is explicitly false and keys the list on every list parameter`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not render the hook with `enabled` undefined to show the default.
@@ -1465,6 +1531,50 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. No cache is invalidated by this hook and that is not asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
+<a id="cand-07-a10-6a"></a>
+#### CAND-07-A10.6A: Types load on open
+
+- Precondition: `getRequestTypes` resolves one type.
+- Action: Render the hook closed, then open.
+- Expected result: Closed: no call and `{ types: [], isLoading: false }`; open: loading, then the one type, with one call `lib/hooks/useAcationCenter.ts`
+- Test: mapped: `tests/lib/hooks/useRaiseRequestTypes.test.tsx::loads the types only once the dialog is open, and returns HR's list`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The service is mocked. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a10-6b"></a>
+#### CAND-07-A10.6B: Fallback list when the types cannot load
+
+- Precondition: `getRequestTypes` rejects.
+- Action: Render the hook open.
+- Expected result: `types` equals `FALLBACK_REQUEST_TYPES` and `isLoading` is false `lib/hooks/useAcationCenter.ts`
+- Test: mapped: `tests/lib/hooks/useRaiseRequestTypes.test.tsx::offers the built-in list when the types cannot be loaded, e.g. an older backend`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The service is mocked; the old backend itself is not run. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a10-6c"></a>
+#### CAND-07-A10.6C: Dialog offers HR's types
+
+- Precondition: `requestTypes` is Bank Details and Leave Request.
+- Action: Choose Bank Details, type a description and submit.
+- Expected result: The options are Bank Details then Leave Request, no Salary Related; `onSubmit` gets `requestType` Bank Details `components/action-center/raise-request-dialog.tsx`
+- Test: mapped: `tests/components/action-center/raise-request-dialog.test.tsx::offers exactly the types it is given, in order, and submits the chosen value`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The Select is replaced by a native select mock. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a10-6d"></a>
+#### CAND-07-A10.6D: No enabled type
+
+- Precondition: `requestTypes` is empty and not loading.
+- Action: Render and press Submit.
+- Expected result: The select is disabled with No request types available and the contact-HR line; Submit shows Request type is required. and `onSubmit` is not called `components/action-center/raise-request-dialog.tsx`
+- Test: mapped: `tests/components/action-center/raise-request-dialog.test.tsx::tells the candidate to contact HR when no type is enabled, and still refuses to submit`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: The Select is replaced by a native select mock. The Candidate Request Type master and `get_request_types` live in cn-recruitment and are tested there.
+- Evidence: UNVERIFIED
+
 <a id="cand-07-a11"></a>
 ### CAND-07-A11: Legacy modules
 
@@ -1565,4 +1675,58 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: mapped: `tests/lib/services/onboarding.test.ts::error message includes specific missing step names`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). This is not the live onboarding flow, which is SPEC-CAND-05. Mapped test: only the `Spec:` comment was added.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12"></a>
+### CAND-07-A12: Careers application file upload
+
+| Case | What the assertions check | Test |
+|---|---|---|
+| [CAND-07-A12.1A](07-services-and-hooks.md#cand-07-a12-1a) | The careers upload posts the file and its field name to the careers method with the session cookie and returns the file URL and name. | [`posts the file and its field to the careers upload method with the session cookie`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1B](07-services-and-hooks.md#cand-07-a12-1b) | A refused file shows the server's reason. | [`shows the server's reason when the file is refused`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1C](07-services-and-hooks.md#cand-07-a12-1c) | A reply that is not JSON gives the fallback text. | [`falls back to a generic message when the response is not JSON`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.1D](07-services-and-hooks.md#cand-07-a12-1d) | The pre-offer upload posts the applicant, field and file to the pre-offer method. | [`posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+
+<a id="cand-07-a12-1a"></a>
+#### CAND-07-A12.1A: Careers upload request
+
+- Precondition: `fetch` answers 200 with `{ message: { success: true, data: { file_url, file_name } } }`.
+- Action: Call `uploadApplicationFile` with a file, the field name `resume_attachment` and the opening `EVERGREEN-TEST`.
+- Expected result: One POST goes to `.../api/method/recruitment.api.channels.careers.upload_application_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `fieldname`, `job_opening` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts:13-38`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the file and its field to the careers upload method with the session cookie`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser, and the backend method is not on Operate yet. Behaviour change: added with OPS-1018 (portal PR #125).
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-1b"></a>
+#### CAND-07-A12.1B: Refused upload
+
+- Precondition: `fetch` answers 400 with `{ message: { success: false, message: "Unsupported file type. Allowed: .doc, .pdf." } }`.
+- Action: Call `uploadApplicationFile`.
+- Expected result: It rejects with an error whose text contains `Unsupported file type` `lib/services/careers-upload.ts:30-37`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::shows the server's reason when the file is refused`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked. The `_server_messages` path of `frappeErrorMessage` is not exercised here. Behaviour change: added with OPS-1018.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-1c"></a>
+#### CAND-07-A12.1C: Reply that is not JSON
+
+- Precondition: `fetch` answers 404 and its body is not JSON.
+- Action: Call `uploadApplicationFile`.
+- Expected result: It rejects with an error `lib/services/careers-upload.ts:30-37`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::falls back to a generic message when the response is not JSON`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked. The test asserts that it rejects, not the fallback text. Behaviour change: added with OPS-1018.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-1d"></a>
+#### CAND-07-A12.1D: Pre-offer upload request
+
+- Precondition: `fetch` answers 200 with `{ message: { success: true, data: { file_url, file_name } } }`.
+- Action: Call `uploadPreOfferFile` with a file, the field name `custom_pancard_` and the applicant `HR-APP-TEST-1`.
+- Expected result: One POST goes to `.../api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file` (not `upload_file`) with `credentials: include`; the `FormData` holds `job_applicant`, `fieldname` and `file`; the result is `{ file_url, file_name }` `lib/services/careers-upload.ts:13-70`
+- Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser. The wiring of a top-level Attach field in `PreOfferStep` is checked by `tests/components/pre-offer-form-upload.test.tsx` (not a mapped case); the table-cell wiring in `PreOfferTableField` has no test (section 10). Behaviour change: added with OPS-1018 (Action Center follow-up).
 - Evidence: UNVERIFIED

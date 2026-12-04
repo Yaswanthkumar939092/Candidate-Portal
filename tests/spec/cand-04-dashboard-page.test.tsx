@@ -49,6 +49,10 @@ vi.mock("@/components/home/home-promo", () => ({
   ),
 }))
 
+vi.mock("@/components/home/draft-application-alert", () => ({
+  DraftApplicationAlert: () => <div data-testid="draft-alert" />,
+}))
+
 import DashboardPage from "@/app/(portal)/dashboard/page"
 
 const payload = (over: Record<string, unknown> = {}) => ({
@@ -216,11 +220,14 @@ describe("dashboard page (characterization)", () => {
   })
 
   // Milestone-1 gate (lib/careers/milestone.ts); no spec clause yet.
-  it("renders nothing, asks for no dashboard data and replaces the route with /open-jobs while the onboarding dashboard is gated off", () => {
+  it("shows the Home shell, asks for no dashboard data and does not redirect while the onboarding dashboard is gated off", () => {
     h.dashboardEnabled.value = false
-    const { container } = render(<DashboardPage />)
-    expect(container.innerHTML).toBe("")
-    expect(h.replace).toHaveBeenCalledWith("/open-jobs")
+    h.auth.value = { user: { email: "synth-a@example.invalid" }, profile: { full_name: "Synthetic Ay" } }
+    render(<DashboardPage />)
+    expect(screen.getByText("Welcome, Synthetic Ay")).toBeInTheDocument()
+    expect(screen.getByTestId("draft-alert")).toBeInTheDocument()
+    expect(screen.getByTestId("home-promo")).toBeInTheDocument()
+    expect(h.replace).not.toHaveBeenCalled()
     expect(h.dashEmail).toHaveBeenLastCalledWith(undefined)
   })
 })

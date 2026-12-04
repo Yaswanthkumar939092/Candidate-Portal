@@ -15,7 +15,11 @@ import { applyJobPath } from "@/lib/careers/job-route";
 import { loginHref, SHARED_JOB_PARAM } from "@/lib/careers/login-redirect";
 import { matchesQuery } from "@/lib/careers/openings";
 import { usePublicOpenings } from "@/lib/hooks/usePublicOpenings";
+import { useDebounce } from "@/lib/hooks/useDebounce";
+import { isSmartMatchEnabled } from "@/lib/careers/smart-match-flag";
 import type { PublicOpening } from "@/types/public-job";
+
+const SEARCH_DEBOUNCE_MS = 300;
 
 const GROUPS = [
   { value: "normal", title: "Normal Jobs", subtitle: "Time-limited and specific vacancies.", evergreen: false },
@@ -24,8 +28,13 @@ const GROUPS = [
 
 export default function PublicJobsPage() {
   const router = useRouter();
+  // The resume drop hands the file to Smart Career Match after login; with the
+  // feature off nothing would read it, so the drop is not offered (OPS-1018).
+  const smartMatchEnabled = isSmartMatchEnabled();
   const { data: openings, isLoading, isError, refetch } = usePublicOpenings();
   const [query, setQuery] = useState("");
+  // The list is filtered once typing pauses, so each keystroke does not re-filter and re-render every card.
+  const debouncedQuery = useDebounce(query, SEARCH_DEBOUNCE_MS);
   const [selected, setSelected] = useState<PublicOpening | null>(null);
   const [tab, setTab] = useState<string | null>(null);
   // `/jobs?job=<id>` is a shared link: open that job's details instead of the list.
@@ -44,8 +53,8 @@ export default function PublicJobsPage() {
 
   const sharedJobClosed = !!sharedJobId && !!openings && !openings.some((o) => o.id === sharedJobId);
 
-  const results = useMemo(() => (openings ?? []).filter((o) => matchesQuery(o, query)), [openings, query]);
-  const searching = query.trim().length > 0;
+  const results = useMemo(() => (openings ?? []).filter((o) => matchesQuery(o, debouncedQuery)), [openings, debouncedQuery]);
+  const searching = debouncedQuery.trim().length > 0;
   const noMatch = !!openings && results.length === 0;
   // Until the visitor picks a tab, All Open Jobs opens on Normal Jobs.
   const activeTab = tab ?? "normal";
@@ -64,7 +73,7 @@ export default function PublicJobsPage() {
         <Input
           type="search"
           aria-label="Search jobs"
-          placeholder="Search by job title, location, department..."
+          placeholder="Search by job title, skills, location, department..."
           className="pl-9"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -97,12 +106,16 @@ export default function PublicJobsPage() {
       {noMatch && (
         <section className="rounded-2xl border bg-card p-6" aria-label="No matching jobs">
           <h2 className="text-lg font-semibold">
-            {searching ? `No jobs found for “${query.trim()}”` : "No open jobs right now"}
+            {searching ? `No jobs found for “${debouncedQuery.trim()}”` : "No open jobs right now"}
           </h2>
-          <p className="mb-4 mt-1 text-sm text-muted-foreground">
-            Drop your resume and our recruiters will reach out when a suitable role opens.
-          </p>
-          <ResumeDropzone title="Put your resume here" />
+          {smartMatchEnabled && (
+            <>
+              <p className="mb-4 mt-1 text-sm text-muted-foreground">
+                Drop your resume and our recruiters will reach out when a suitable role opens.
+              </p>
+              <ResumeDropzone title="Put your resume here" />
+            </>
+          )}
         </section>
       )}
 
@@ -152,7 +165,7 @@ export default function PublicJobsPage() {
         </Tabs>
       )}
 
-      {results.length > 0 && (
+      {smartMatchEnabled && results.length > 0 && (
         <section className="rounded-2xl border bg-card p-6" aria-label="Resume drop">
           <h2 className="text-lg font-semibold">Can&apos;t find the right role?</h2>
           <p className="mb-4 mt-1 text-sm text-muted-foreground">

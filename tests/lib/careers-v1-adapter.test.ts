@@ -65,3 +65,23 @@ describe("fromV1Opening", () => {
     expect(typeof listLiveOpenings).toBe("function");
   });
 });
+
+describe("fromV1Opening skills (PWHR-3058)", () => {
+  it("carries the skill names of the v1 row and drops blanks", () => {
+    expect(fromV1Opening({ ...listRow, skills: ["Python", "", "Django"] }, "").skills).toEqual(["Python", "Django"]);
+  });
+
+  it("gives an empty list when the backend sends no skills", () => {
+    expect(fromV1Opening(listRow, "").skills).toEqual([]);
+    expect(fromV1Opening({ ...listRow, skills: null }, "").skills).toEqual([]);
+  });
+});
+
+describe("fromV1Opening location text (PWHR-3058)", () => {
+  it("carries country, state and city and matches them with a skill", () => {
+    const opening = fromV1Opening({ ...listRow, country: "Landia", state: "North", city: "Alpha", skills: ["Zig"] }, "");
+    expect(opening).toMatchObject({ country: "Landia", state: "North", city: "Alpha" });
+    expect(matchesQuery(opening, "landia zig")).toBe(true);
+    expect(matchesQuery(opening, "south zig")).toBe(false);
+  });
+});

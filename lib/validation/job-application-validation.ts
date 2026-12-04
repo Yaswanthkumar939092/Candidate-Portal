@@ -6,9 +6,14 @@
  *
  * Currently validates:
  *  • Phone / mobile / contact number fields → must be exactly 10 digits
+ *  • A field's configured minimum (`min_value`, Job Applicant Profile Settings
+ *    → VALUE RULES) → a filled value must be a number at least that (JAF-1,
+ *    docs/spec/features/job-application-form-fixes.md)
  *
  * More field-level validations can be added to `validateJobAppField` later.
  */
+
+import { formatFieldValue } from "@/lib/utils/job-application-display";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -25,6 +30,8 @@ export interface JobAppField {
   reqd?: number | boolean;
   is_mandatory?: number | boolean;
   hidden?: number | boolean;
+  /** Configured minimum; 0 or absent = none. */
+  min_value?: number;
   stage_requirement?: {
     fieldname: string;
     doctype: string;
@@ -57,6 +64,17 @@ function isPhoneField(fieldname: string, label: string): boolean {
     nameLower.includes("contactnumber") ||
     nameLower.includes("contact_number")
   );
+}
+
+// A typed amount once separators and spaces are gone: an optional leading currency
+// sign or word ("₹", "Rs."), the number, nothing after it. Same rule as the server
+// (cn-recruitment _common._at_least).
+const TYPED_NUMBER = /^[^\d-]*?(-?\d+(?:\.\d+)?)$/;
+
+/** Whether `value` reads as a number no smaller than `minimum`. */
+export function meetsMinimum(value: string, minimum: number): boolean {
+  const match = TYPED_NUMBER.exec(value.replace(/[,\s]/g, ""));
+  return !!match && Number(match[1]) >= minimum;
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -92,6 +110,15 @@ export function validateJobAppField(
     return {
       type: "pattern",
       message: "Please enter a valid 10-digit phone number",
+    };
+  }
+
+  // ── Configured minimum (Job Applicant Profile Settings) ──────────────────
+  const minimum = Number(field.min_value) || 0;
+  if (minimum > 0 && !meetsMinimum(normalizedValue, minimum)) {
+    return {
+      type: "min",
+      message: `${field.label || field.fieldname} must be at least ${formatFieldValue(field, minimum)}`,
     };
   }
 

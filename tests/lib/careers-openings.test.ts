@@ -78,3 +78,17 @@ describe("matchesQuery", () => {
     expect(matchesQuery(opening, "   ")).toBe(true);
   });
 });
+
+describe("matchesQuery with skills (PWHR-3058)", () => {
+  const opening = { ...normalizeOpening(base, types), skills: ["Python", "Django REST"] };
+
+  it("finds an opening by one of its skills, and by a skill plus a location word", () => {
+    expect(matchesQuery(opening, "django")).toBe(true);
+    expect(matchesQuery(opening, "python jodhpur")).toBe(true);
+    expect(matchesQuery(opening, "python mumbai")).toBe(false);
+  });
+
+  it("does not match a skill the opening lacks", () => {
+    expect(matchesQuery(opening, "golang")).toBe(false);
+  });
+});

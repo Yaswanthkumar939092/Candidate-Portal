@@ -9,6 +9,7 @@ import {
   onAuthStateChange,
   profileFromFrappeUser,
 } from "@/lib/auth"
+import { FrappeRequestError, frappeErrorType } from "@/lib/frappe-error"
 
 const fetchMock = vi.fn()
 
@@ -87,6 +88,44 @@ describe("Frappe candidate auth", () => {
         }),
       }),
     )
+  })
+
+  // Spec: CAND-03-A1.1E (docs/spec/clauses/03-authentication.md#cand-03-a1-1e)
+  it("throws a FrappeRequestError that keeps the Frappe exception type and HTTP status (OPS-1035)", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      statusText: "Not Found",
+      text: () => Promise.resolve(JSON.stringify({
+        exc_type: "DoesNotExistError",
+        _server_messages: JSON.stringify([JSON.stringify({ message: "No candidate account found for this identifier." })]),
+      })),
+    } as Response)
+
+    const error = await auth.requestOtp({ identifier: "new@example.com" }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(FrappeRequestError)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as FrappeRequestError).message).toBe("No candidate account found for this identifier.")
+    expect((error as FrappeRequestError).excType).toBe("DoesNotExistError")
+    expect((error as FrappeRequestError).status).toBe(404)
+    expect(frappeErrorType(error)).toBe("DoesNotExistError")
+  })
+
+  it("leaves the exception type empty when the reply has none, such as a proxy 404 (OPS-1035)", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      statusText: "Not Found",
+      text: () => Promise.resolve(JSON.stringify({ error: "Not found" })),
+    } as Response)
+
+    const error = await auth.requestOtp({ identifier: "new@example.com" }).catch((e: unknown) => e)
+
+    expect((error as Error).message).toBe("Not Found")
+    expect(frappeErrorType(error)).toBeUndefined()
+    expect(frappeErrorType(new Error("plain"))).toBeUndefined()
+    expect(frappeErrorType(undefined)).toBeUndefined()
   })
 
   it("verifies an OTP and returns a session-shaped user", async () => {

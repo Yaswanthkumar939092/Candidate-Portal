@@ -29,6 +29,8 @@ interface JobMatchCardProps {
     type: string;
     skills: string[];
     matchPercentage: number;
+    /** Set by a resume match: false hides the percentage, true shows it even at 0. Unset: shown when above 0. */
+    matchShown?: boolean;
     applied?: boolean;
   };
   /** Column-driven fields from the API (label + value pairs). When provided, these are rendered instead of hardcoded fields. */
@@ -76,7 +78,7 @@ export function JobMatchCard({
             <h3 className="text-base font-semibold text-foreground">
               {job.title}
             </h3>
-            {job.matchPercentage > 0 && (
+            {(job.matchShown ?? job.matchPercentage > 0) && (
               <Badge
                 variant="secondary"
                 className="shrink-0 border-transparent bg-primary/10 text-primary"

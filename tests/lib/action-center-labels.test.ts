@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest"
-import { actionTypeLabel, resolveTaskTitle } from "@/lib/action-center-labels"
+import {
+  actionTypeLabel,
+  resolveTaskTitle,
+  requestTypeLabel,
+  capitaliseWords,
+  FALLBACK_REQUEST_TYPES,
+  LEGACY_REQUEST_TYPE_LABELS,
+} from "@/lib/action-center-labels"
 
 describe("actionTypeLabel", () => {
   it.each([
@@ -51,5 +58,38 @@ describe("resolveTaskTitle", () => {
   it("only falls back to 'Task' when the doctype is blank too", () => {
     expect(resolveTaskTitle("", "")).toBe("Task")
     expect(resolveTaskTitle(undefined, undefined)).toBe("Task")
+  })
+})
+
+
+describe("requestTypeLabel (Raise a Request types)", () => {
+  // Spec: CAND-07-A9.6A (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-6a)
+  it("shows the server label, else the label of an old code, else the stored value, else General", () => {
+    expect(requestTypeLabel("general", "General")).toBe("General")
+    expect(requestTypeLabel("Bank Details", "Bank Details")).toBe("Bank Details")
+    expect(requestTypeLabel("general")).toBe("General")
+    expect(requestTypeLabel("joining_date")).toBe("Extension of Joining Date")
+    expect(requestTypeLabel("salary", "")).toBe("Salary Related")
+    expect(requestTypeLabel("Leave Request")).toBe("Leave Request")
+    expect(requestTypeLabel("")).toBe("General")
+    expect(requestTypeLabel(null, null)).toBe("General")
+  })
+
+  // Spec: CAND-07-A9.6D (docs/spec/clauses/07-services-and-hooks.md#cand-07-a9-6d)
+  it("title-cases any other stored value, keeping acronyms and small words, so nothing shows in lowercase", () => {
+    expect(requestTypeLabel("date change")).toBe("Date Change")
+    expect(requestTypeLabel("date_change")).toBe("Date Change")
+    expect(requestTypeLabel("PF transfer")).toBe("PF Transfer")
+    expect(requestTypeLabel("request for leave")).toBe("Request for Leave")
+    expect(capitaliseWords("extension of joining date")).toBe("Extension of Joining Date")
+    expect(capitaliseWords("of  course")).toBe("Of Course")
+    // A server label is shown as sent.
+    expect(requestTypeLabel("date change", "Date Change")).toBe("Date Change")
+  })
+
+  it("offers the six old codes, labelled, as the fallback list", () => {
+    expect(FALLBACK_REQUEST_TYPES.map((t) => t.value)).toEqual(Object.keys(LEGACY_REQUEST_TYPE_LABELS))
+    expect(FALLBACK_REQUEST_TYPES.find((t) => t.value === "joining_date")?.label).toBe("Extension of Joining Date")
+    expect(FALLBACK_REQUEST_TYPES.every((t) => /^[A-Z]/.test(t.label))).toBe(true)
   })
 })
