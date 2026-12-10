@@ -33,6 +33,25 @@ Replaces: the Smart Career Match tab on Open Jobs and `POST /api/parse-resume` (
 <a id="rm-9"></a>
 **RM-9.** Bookmarking is not offered on ranked cards (the ranked rows carry no saved state); it returns with the plain list.
 
+### Ranked list layout (match rows)
+
+Added with the "Open positions" match layout (helpdesk mock-up `Open Jobs – Resume Match.html`). Presentation only: the order, the percentages, `show` and the matched skills all come from `match_resume` as before; nothing is computed in the browser. The plain list (no resume) keeps its card grid.
+
+<a id="rm-10"></a>
+**RM-10.** With a resume matched, the jobs are full-width rows, one per line: title, info chips and skills on the left; the match block and "View Details" on the right. On a narrow screen the right side drops under the left.
+
+<a id="rm-11"></a>
+**RM-11.** A row whose percentage is shown (RM-3) has a match block: the percentage in large type, the words "match with resume", and a bar filled to that percentage (exposed as a progress bar with its value). The colour follows the percentage: 50 and above high, 25 to 49 medium, under 25 low. A row the server marks `show: false` has no block and keeps its place.
+
+<a id="rm-12"></a>
+**RM-12.** The server's first-ranked job is marked "Best match" with a highlighted border, when its percentage is shown and above 0. The mark belongs to that job: a search that hides it moves the mark to no other row, and no row is marked when nothing scored.
+
+<a id="rm-13"></a>
+**RM-13.** On a matched row, each skill the server lists in `matched_skills` is highlighted with a tick and announced as matched; the job's other skills are plain. Skills compare without regard to case.
+
+<a id="rm-14"></a>
+**RM-14.** Next to the search box the ranked list shows how many jobs it holds after search and filters ("1 job", "6 jobs"). The matched resume panel names the file in bold with a document icon, says the jobs are ranked by the resume, and offers "Clear resume".
+
 ## Test map
 
 | Criterion | Test |
@@ -46,6 +65,11 @@ Replaces: the Smart Career Match tab on Open Jobs and `POST /api/parse-resume` (
 | RM-7 | Not tested here: holds because the backend parses in a temp file (`tests/` backend: `recruitment/api/test_resume_match.py` patches `_parse`; the deletion is in `_parse`'s `finally`). Reviewed by reading the code. |
 | RM-8 | same file, block "resume parked on the public page": takes a resume parked ... out of storage...; does not touch the parked resume on a plain visit; matches the parked resume once when resume matching is on |
 | RM-9 | Not tested: follows from `onBookmark` being unset when ranked (`app/(portal)/open-jobs/page.tsx`). |
+| RM-10 | `tests/app/(portal)/open-jobs/page.test.tsx`, block "match rows": lays the ranked jobs out as one row per line and keeps the plain list a grid |
+| RM-11 | same block: shows a match bar at the percentage, coloured by tier; shows no match block for a row under the minimum; `tests/lib/resume-match.test.ts` matchTier |
+| RM-12 | same block: marks only the first-ranked job as the best match; marks no job when nothing scored; a search that hides the best match marks no other row; `tests/lib/resume-match.test.ts` bestMatchId |
+| RM-13 | same block: highlights the skills the server matched, ignoring case; `tests/lib/resume-match.test.ts` matchRowToJob matched skills |
+| RM-14 | same block: counts the ranked jobs after a search; names the matched file in the resume panel |
 
 Service: `tests/lib/services/resumeMatch.test.ts` (config read, multipart POST with credentials, server message surfaced). Proxy allowlist: `tests/delivery/proxy.test.ts` (`get_match_config` read, `match_resume` POST only).
 

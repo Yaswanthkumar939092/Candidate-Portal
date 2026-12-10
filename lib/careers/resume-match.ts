@@ -22,6 +22,8 @@ export interface MatchedJob {
   matchPercentage: number;
   /** True when the percentage is to be printed (the server withholds ones under the minimum). */
   matchShown?: boolean;
+  /** Skills the server found in the resume for this job (`match.matched_skills`), for highlighting. */
+  matchedSkills?: string[];
   description: string;
   status: string;
   applied?: boolean;
@@ -86,11 +88,36 @@ export function matchRowToJob(row: ResumeMatchRow): MatchedJob {
     skills: row.skills?.length ? row.skills : [...row.match.matched_skills, ...row.match.missing_skills],
     matchPercentage: row.match.percentage,
     matchShown: row.match.show,
+    matchedSkills: row.match.matched_skills ?? [],
     description: "",
     status: "Open",
     applied: row.applied,
     saved: false,
   };
+}
+
+export type MatchTier = "high" | "medium" | "low";
+
+/** Colour band of a match percentage on the ranked rows (RM-11). */
+export function matchTier(percentage: number): MatchTier {
+  if (percentage >= 50) return "high";
+  if (percentage >= 25) return "medium";
+  return "low";
+}
+
+/**
+ * The job marked "Best match" (RM-12): the server's first-ranked opening, when its percentage
+ * is shown and above 0. Taken from the whole ranking, so a search never passes the mark on.
+ */
+export function bestMatchId(rows: ResumeMatchRow[]): string | null {
+  const top = rows[0];
+  return top && top.match.show && top.match.percentage > 0 ? top.name : null;
+}
+
+/** True when `skill` is one the server matched in the resume (RM-13); case and spaces ignored. */
+export function isMatchedSkill(skill: string, matched: string[] | undefined): boolean {
+  const wanted = skill.trim().toLowerCase();
+  return (matched ?? []).some((have) => have.trim().toLowerCase() === wanted);
 }
 
 /** Search, location and skills applied together to a match result. The match order is kept. */
