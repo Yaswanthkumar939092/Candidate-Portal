@@ -44,11 +44,11 @@ What the backend does with any of these calls — who may read a proposal, how a
 
 - A2.1: `useJobOfferSummary`, `useCultureBookAvailability` and `useJobOfferLetters` key on `["<name>", appl, token]`, run only when `appl` is non-empty and the `enabled` argument is true, and keep an answer fresh for five minutes (`lib/hooks/useJobOffer.ts:5-12,34-50`). [CAND-07-A2.1A] [CAND-07-A2.1C]
 - A2.2: `useJobOfferPdf` and `useCultureBookPdf` issue no query at all: they return `{ pdfUrl, isLoading: false, error: null }`, where `pdfUrl` is the service's URL when `appl` is non-empty and `enabled` is true, and `null` otherwise — the else branch of the conditional, which an empty `appl` and a disabled hook both reach (`lib/hooks/useJobOffer.ts:19-27`). [CAND-07-A2.1B] [CAND-07-A2.3C]
-- A2.3: `useJobOfferStatus` keys on `["jobOfferStatus", appl, token]` with a one-minute stale time and no `enabled` argument; `useRejectionReasons` keys on `["rejectionReasons"]` with a one-hour stale time and no gate; `useConsentForm` keys on `["consentForm", appl, token]`, needs both, and is fresh for ten minutes (`lib/hooks/useJobOffer.ts:68-91`). [CAND-07-A2.3A] [CAND-07-A2.3B] [CAND-07-A2.3D] [CAND-07-A2.3E]
-- A2.4: `useUpdateJobOfferStatus` writes `{ status }` straight into the cache at `["jobOfferStatus", appl, token]` and then invalidates `["dashboard"]`; `useSubmitConsent` has no `onSuccess` and invalidates nothing (`lib/hooks/useJobOffer.ts:52-66,94-98`). [CAND-07-A2.4A] [CAND-07-A2.4B]
-- A2.5: `useStartConsentSession` sets `retry: false`, so a failed `start_consent_session` is attempted exactly once (`lib/hooks/useJobOffer.ts:110-116`). [CAND-07-A2.2A]
-- A2.6: `useConsentSessionStatus` keys on `["consentSessionStatus", appl, token]`, sets `staleTime: 0`, refetches every `CONSENT_STATUS_POLL_MS` (3000 ms) while the last answer has no `consent_given`, stops polling once it does, and never polls in a background tab (`lib/hooks/useJobOffer.ts:101,125-148`). [CAND-07-A2.2B]
-- A2.7: Its query function invalidates `["dashboard"]` inside the fetch, as soon as an answer says `consent_given` (`lib/hooks/useJobOffer.ts:134-140`). [CAND-07-A2.2C]
+- A2.3: `useJobOfferStatus` keys on `["jobOfferStatus", appl, token]` with a one-minute stale time and no `enabled` argument; `useRejectionReasons` keys on `["rejectionReasons"]` with a one-hour stale time and no gate; `useConsentForm` keys on `["consentForm", appl, token]`, needs both, and is fresh for ten minutes (`lib/hooks/useJobOffer.ts:74-97`). [CAND-07-A2.3A] [CAND-07-A2.3B] [CAND-07-A2.3D] [CAND-07-A2.3E]
+- A2.4: `useUpdateJobOfferStatus` writes `{ status }` straight into the cache at `["jobOfferStatus", appl, token]` and then invalidates `["dashboard"]`. It also removes every `["jobOfferLetters", appl, …]` entry of that application (the letters fetched while deciding are unsigned; accepting stamps the candidate's name, signature and date onto them, so the review must fetch them again rather than reuse that copy for its five-minute stale time) and invalidates `["jobOfferSummary", appl, …]`; another application's entries are left alone. [CAND-07-A2.4C] `useSubmitConsent` has no `onSuccess` and invalidates nothing (`lib/hooks/useJobOffer.ts:52-72,100-104`). [CAND-07-A2.4A] [CAND-07-A2.4B]
+- A2.5: `useStartConsentSession` sets `retry: false`, so a failed `start_consent_session` is attempted exactly once (`lib/hooks/useJobOffer.ts:116-122`). [CAND-07-A2.2A]
+- A2.6: `useConsentSessionStatus` keys on `["consentSessionStatus", appl, token]`, sets `staleTime: 0`, refetches every `CONSENT_STATUS_POLL_MS` (3000 ms) while the last answer has no `consent_given`, stops polling once it does, and never polls in a background tab (`lib/hooks/useJobOffer.ts:107,131-154`). [CAND-07-A2.2B]
+- A2.7: Its query function invalidates `["dashboard"]` inside the fetch, as soon as an answer says `consent_given` (`lib/hooks/useJobOffer.ts:140-146`). [CAND-07-A2.2C]
 
 ### A3: External consent hand-off
 
@@ -168,8 +168,8 @@ Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those
 ## 6. Configuration
 
 - `NEXT_PUBLIC_FRAPPE_URL` and `FRAPPE_BASE_URL` decide the base URL of every direct `fetch` through `frappeApiBase()` (SPEC-CAND-02); the `FrappeAPI` services inherit the same base (`lib/services/ctc-proposal.ts:13`, `lib/services/jobOffer.ts:107`).
-- `CONSENT_STATUS_POLL_MS` is the only tunable constant in this clause: 3000 ms, exported and read by the return page (`lib/hooks/useJobOffer.ts:101,146`).
-- Stale times are constants in the hook files: five minutes for the offer summary, availability and letters, one minute for the offer status and the pre-offer form, ten minutes for the consent form, the post-login route and public branding, one hour for the rejection reasons and the home content, five minutes for public openings, and zero for the consent status (`lib/hooks/useJobOffer.ts:10,39,48,73,81,90,144`, `lib/hooks/usePreOfferForm.ts:9`, `lib/hooks/useSurvey.ts:9`, `lib/hooks/useHomeContent.ts:8`, `lib/hooks/usePublicBranding.ts:20`, `lib/hooks/usePublicOpenings.ts:16`).
+- `CONSENT_STATUS_POLL_MS` is the only tunable constant in this clause: 3000 ms, exported and read by the return page (`lib/hooks/useJobOffer.ts:107,152`).
+- Stale times are constants in the hook files: five minutes for the offer summary, availability and letters, one minute for the offer status and the pre-offer form, ten minutes for the consent form, the post-login route and public branding, one hour for the rejection reasons and the home content, five minutes for public openings, and zero for the consent status (`lib/hooks/useJobOffer.ts:10,39,48,79,87,96,150`, `lib/hooks/usePreOfferForm.ts:9`, `lib/hooks/useSurvey.ts:9`, `lib/hooks/useHomeContent.ts:8`, `lib/hooks/usePublicBranding.ts:20`, `lib/hooks/usePublicOpenings.ts:16`).
 - The legacy modules read `FRAPPE_BASE_URL`, `FRAPPE_API_KEY`, `FRAPPE_API_SECRET`, `FRAPPE_USERNAME`, `FRAPPE_PASSWORD`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` and `FROM_NAME`, with defaults for the mail host, port and sender (`lib/services/frappe-env.ts:285-295`, `lib/services/email.ts:89-99`). The same list is in SPEC-CAND-02 section 6.
 - No feature flag gates any module in this clause at `Described at`; on the deployment branch `useHomeContent` gains `enabled: HOME_PROMO_ENABLED` (header).
 
@@ -177,7 +177,7 @@ Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those
 
 No module in this clause is run by a scheduler, and no cron or queue worker ships with this repo. Two periodic behaviours exist outside it: the container health check, which the image runs every 30 seconds (`Dockerfile:55`, `scripts/container-health.mjs:2-9`) and which SPEC-CAND-02 section 7 describes, and the legacy in-memory rate-limit store, whose constructor sets a five-minute `setInterval` cleanup (`lib/middleware/rate-limit.ts:35-40`); that module has no importer either (SPEC-CAND-02 G5, PWHR-1515) and no clause states its interval. Two timed behaviours run in the browser:
 
-- `useConsentSessionStatus` polls every 3000 ms until `consent_given` turns true (`lib/hooks/useJobOffer.ts:145-147`).
+- `useConsentSessionStatus` polls every 3000 ms until `consent_given` turns true (`lib/hooks/useJobOffer.ts:151-153`).
 - `useDebounce` holds a `setTimeout` per value change and clears it on the next change or on unmount (`lib/hooks/useDebounce.ts:6-14`).
 
 `useNonWorkingDays` runs its fetch once per module load through a module-level promise, not on a schedule (`lib/hooks/useNonWorkingDays.ts:26-47`). The legacy `FrappeSyncService` is a manual batch run with no scheduler in this repo (`lib/services/sync.ts:546-574`).
@@ -186,12 +186,12 @@ No module in this clause is run by a scheduler, and no cron or queue worker ship
 
 - Security: link tokens travel in the URL query of every token-mode call, including the offer PDF and culture-book URLs that a browser loads as a document source, so the token can reach the referer header, the browser history and any proxy log (`lib/services/jobOffer.ts:104-116`, `lib/services/direct-applicant-form.ts:43`, `lib/services/ctc-proposal.ts:12-13`).
 - Security: `useExternalConsentHandoff` sends the candidate to a backend-supplied URL; `isSafeExternalConsentUrl` accepts any absolute `http:` or `https:` URL, so the backend chooses the destination host without an allowlist in this repo (`lib/hooks/useExternalConsentHandoff.ts:35,54`, `lib/utils/dpdp-consent.ts:48-56`). The validation itself is SPEC-CAND-04.
-- Security: no module here writes to `localStorage`, `sessionStorage` or a cookie (`lib/hooks/useJobOffer.ts:5-149`).
+- Security: no module here writes to `localStorage`, `sessionStorage` or a cookie (`lib/hooks/useJobOffer.ts:5-155`).
 - Security: `jobApplicationService.getJobApplicationForm` logs the whole error object to the console, which in a browser puts the backend's message into the devtools log (`lib/services/jobOpeningService.ts:135`).
 - Security: Raise Request no longer uses `FrappeAPI.getresourceDocumentData`; the two services call the named methods `get_my_raise_requests` and `create_raise_request`, which take no e-mail, so a candidate cannot name another candidate in the request (`lib/services/action-center.ts`).
 - Security: file uploads here go through `directApplicantFormService.uploadFile`, which sends the `File` as-is with no type or size check in the client; what is accepted is decided by `recruitment.api.direct_applicant_portal.upload_my_file` (`lib/services/direct-applicant-form.ts:64-71`).
 - Security (legacy): `FrappeClient` puts the API key and secret in an `Authorization` header and, without them, posts the username and password to `/api/method/login` and keeps the returned `sid` in memory (`lib/services/frappe-env.ts:40-45,55-76`).
-- Performance: `useConsentSessionStatus` issues one request every three seconds for as long as the return page is open; it stops only when `consent_given` is truthy, so a declined, expired or errored reply keeps the poll running, and the single call site never supplies the `enabled` argument. It does stop in a background tab (`lib/hooks/useJobOffer.ts:101,144-147`, `app/(portal)/job_offer/consent/return/page.tsx:63,80-82`). Issue: PWHR-1773.
+- Performance: `useConsentSessionStatus` issues one request every three seconds for as long as the return page is open; it stops only when `consent_given` is truthy, so a declined, expired or errored reply keeps the poll running, and the single call site never supplies the `enabled` argument. It does stop in a background tab (`lib/hooks/useJobOffer.ts:107,150-153`, `app/(portal)/job_offer/consent/return/page.tsx:63,80-82`). Issue: PWHR-1773.
 - Performance: `isCultureBookAvailable` cancels the PDF body instead of reading it, so the probe costs the headers only (`lib/services/jobOffer.ts:134,139`). Not filed: recorded as what the code already avoids.
 - Performance: `useNonWorkingDays` shares one module-level in-flight promise across every field on a form, so several date pickers make one request (`lib/hooks/useNonWorkingDays.ts:26,28-47`). Not filed: recorded as what the code already avoids.
 - Performance: the offer page waits for the summary before the letters request may start, then `PdfViewer` fetches the same PDF again as a Blob and `downloadPdf` fetches it a third time; `useJobOfferPdf` and `useCultureBookPdf` rebuild the URL string on every render, with no query and no memo, and the two components key the same hooks differently when a token is in play (`app/(portal)/job_offer/page.tsx:37,58-62,185-190,204-207,219`, `app/(portal)/job_offer/PdfViewer.tsx:27,31,54`, `lib/hooks/useJobOffer.ts:7,19-27,45`). Issue: PWHR-1776.
@@ -482,6 +482,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A2.3D](07-services-and-hooks.md#cand-07-a2-3d) | useRejectionReasons fetches without any parameter and returns the list. | [`useRejectionReasons fetches data correctly`](../../../tests/lib/hooks/useJobOffer.test.tsx) |
 | [CAND-07-A2.3E](07-services-and-hooks.md#cand-07-a2-3e) | useConsentForm calls the service with the application and the token. | [`useConsentForm fetches data correctly`](../../../tests/lib/hooks/useJobOffer.test.tsx) |
 | [CAND-07-A2.4A](07-services-and-hooks.md#cand-07-a2-4a) | A successful decision sets the status cache entry and invalidates the dashboard. | [`useUpdateJobOfferStatus calls service and updates cache directly`](../../../tests/lib/hooks/useJobOffer.test.tsx) |
+| [CAND-07-A2.4C](07-services-and-hooks.md#cand-07-a2-4c) | A successful decision drops that application's cached offer letters and refreshes its summary, so the review shows the signed letter. | [`useUpdateJobOfferStatus drops the unsigned letters so the review re-renders them`](../../../tests/lib/hooks/useJobOffer.test.tsx) |
 | [CAND-07-A2.4B](07-services-and-hooks.md#cand-07-a2-4b) | useSubmitConsent forwards the payload and returns the service reply. | [`useSubmitConsent calls service method on mutateAsync`](../../../tests/lib/hooks/useJobOffer.test.tsx) |
 
 <a id="cand-07-a2-1a"></a>
@@ -522,7 +523,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `startConsentSession` is mocked to reject.
 - Action: Call the mutation and await its rejection.
-- Expected result: The mutation rejects with the service error, the service ran once, and it was called with the application and an undefined token `lib/hooks/useJobOffer.ts:110-116`
+- Expected result: The mutation rejects with the service error, the service ran once, and it was called with the application and an undefined token `lib/hooks/useJobOffer.ts:116-122`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::never retries a failed start_consent_session`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A `reused: true` success is not tried here.
@@ -533,7 +534,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `getConsentSessionStatus` resolves a status with `consent_given: false`.
 - Action: Render the hook, read the query options, then set the cached data to a status with `consent_given: true`.
-- Expected result: `CONSENT_STATUS_POLL_MS` is 3000; the observer reports stale time 0 and no background refetch; the refetch-interval function returns 3000 for the pending state and false for the consented one `lib/hooks/useJobOffer.ts:101,133-148`
+- Expected result: `CONSENT_STATUS_POLL_MS` is 3000; the observer reports stale time 0 and no background refetch; the refetch-interval function returns 3000 for the pending state and false for the consented one `lib/hooks/useJobOffer.ts:107,139-154`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::polls the consent status every three seconds while consent is missing and stops once it is given`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It reads the interval function rather than waiting three seconds for a real refetch.
@@ -544,7 +545,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: `invalidateQueries` is spied on; the service answers first without and then with consent.
 - Action: Render the hook twice, once per answer.
-- Expected result: After the pending answer the client's `invalidateQueries` has not been called at all; the consented answer calls it with `{ queryKey: ["dashboard"] }` `lib/hooks/useJobOffer.ts:134-140`
+- Expected result: After the pending answer the client's `invalidateQueries` has not been called at all; the consented answer calls it with `{ queryKey: ["dashboard"] }` `lib/hooks/useJobOffer.ts:140-146`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::drops the dashboard cache as soon as the status says consent was given, and leaves it alone otherwise`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that the dashboard query actually refetched. The pending half is asserted as "no invalidation of any key", not just of `["dashboard"]`, so an unrelated invalidation on the same client would fail it; the two halves use different applications so each gets its own cache entry.
@@ -566,7 +567,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: The service module is mocked to resolve a status.
 - Action: Render `useJobOfferStatus` with an application and a token.
-- Expected result: The query succeeds with that data and the service was called with the application and the token `lib/hooks/useJobOffer.ts:68-74`
+- Expected result: The query succeeds with that data and the service was called with the application and the token `lib/hooks/useJobOffer.ts:74-80`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useJobOfferStatus hook passes token to the service`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The one-minute stale time is not asserted. Mapped test: only the `Spec:` comment was added.
@@ -588,7 +589,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: The service module is mocked to resolve a one-entry list.
 - Action: Render `useRejectionReasons`.
-- Expected result: The query succeeds and holds that list `lib/hooks/useJobOffer.ts:77-83`
+- Expected result: The query succeeds and holds that list `lib/hooks/useJobOffer.ts:83-89`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useRejectionReasons fetches data correctly`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Neither the key nor the one-hour stale time is asserted. Mapped test: only the `Spec:` comment was added.
@@ -599,7 +600,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: The service module is mocked to resolve a form object.
 - Action: Render `useConsentForm` with an application and a token.
-- Expected result: The query succeeds with that data and the service was called with both values `lib/hooks/useJobOffer.ts:85-92`
+- Expected result: The query succeeds with that data and the service was called with both values `lib/hooks/useJobOffer.ts:91-98`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useConsentForm fetches data correctly`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The gate that needs both values is not exercised with one missing. Mapped test: only the `Spec:` comment was added.
@@ -610,10 +611,21 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: The service module is mocked to resolve; `setQueryData` and `invalidateQueries` are spied on.
 - Action: Run the mutation with an application and the status Accepted.
-- Expected result: `setQueryData` wrote `{ status: "Accepted" }` at `["jobOfferStatus", appl, undefined]` and `invalidateQueries` was called with `{ queryKey: ["dashboard"] }` `lib/hooks/useJobOffer.ts:52-66`
+- Expected result: `setQueryData` wrote `{ status: "Accepted" }` at `["jobOfferStatus", appl, undefined]` and `invalidateQueries` was called with `{ queryKey: ["dashboard"] }` `lib/hooks/useJobOffer.ts:52-72`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useUpdateJobOfferStatus calls service and updates cache directly`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not try a token, so the third key element is only ever undefined. Mapped test: only the `Spec:` comment was added.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a2-4c"></a>
+#### CAND-07-A2.4C: Accepting drops the unsigned letters
+
+- Precondition: The service module is mocked to resolve; the cache holds `["jobOfferLetters", appl, token]` for the deciding application and `["jobOfferLetters", other, undefined]` for another; `invalidateQueries` is spied on.
+- Action: Run the mutation with the application, its token and the status Accepted.
+- Expected result: The deciding application's letters entry is gone, the other application's entry is still there, and `invalidateQueries` was called with `{ queryKey: ["jobOfferSummary", appl] }` `lib/hooks/useJobOffer.ts:64-69`
+- Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useUpdateJobOfferStatus drops the unsigned letters so the review re-renders them`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not render the review, so the signed letter itself is not shown. The single-letter offer is a direct PDF URL (`useJobOfferPdf`, no query), which this clause does not cover.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-4b"></a>
@@ -621,7 +633,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 - Precondition: The service module is mocked to resolve `{ success: true }`.
 - Action: Run the mutation with a consent payload.
-- Expected result: The result is the service reply and the service received the payload `lib/hooks/useJobOffer.ts:94-98`
+- Expected result: The result is the service reply and the service received the payload `lib/hooks/useJobOffer.ts:100-104`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useSubmitConsent calls service method on mutateAsync`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that no cache was invalidated. Mapped test: only the `Spec:` comment was added.

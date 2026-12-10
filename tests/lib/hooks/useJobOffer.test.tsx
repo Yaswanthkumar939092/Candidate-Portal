@@ -177,6 +177,24 @@ describe("useJobOffer Hooks", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
   });
 
+  // Spec: CAND-07-A2.4C (docs/spec/clauses/07-services-and-hooks.md#cand-07-a2-4c)
+  it("useUpdateJobOfferStatus drops the unsigned letters so the review re-renders them", async () => {
+    vi.mocked(jobOfferService.updateJobOfferStatus).mockResolvedValue({ jo_id: "test-id", webform: "" });
+    // The letters the candidate read before signing, cached for the review.
+    queryClient.setQueryData(["jobOfferLetters", "sig@example.com", "tok"], { count: 1, letters: [] });
+    queryClient.setQueryData(["jobOfferLetters", "other@example.com", undefined], { count: 1, letters: [] });
+    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
+
+    const { result } = renderHook(() => useUpdateJobOfferStatus(), { wrapper });
+    await result.current.mutateAsync({ appl: "sig@example.com", token: "tok", status: "Accepted" });
+
+    expect(queryClient.getQueryData(["jobOfferLetters", "sig@example.com", "tok"])).toBeUndefined();
+    // Another applicant's letters are left alone.
+    expect(queryClient.getQueryData(["jobOfferLetters", "other@example.com", undefined])).toBeDefined();
+    // The summary is refetched too, so the review reflects the accepted offer.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["jobOfferSummary", "sig@example.com"] });
+  });
+
   // Spec: CAND-07-A2.3E (docs/spec/clauses/07-services-and-hooks.md#cand-07-a2-3e)
   it("useConsentForm fetches data correctly", async () => {
     const mockData = { html: "<div>Consent Form</div>" } as any;
