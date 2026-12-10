@@ -1,6 +1,8 @@
 # Frappe ERPNext Integration Requirements
 ## Job Candidate Portal - Frappe ERPNext Integration Specification
 
+> **Note:** This is an early design document. The portal does not use Supabase: candidate accounts, sessions and data live in Frappe, and the Supabase client was removed (PWHR-1515). Read every Supabase reference below as historical. The current behaviour is specified in `docs/spec/`.
+
 ### Overview
 This document defines the integration requirements between the Job Candidate Portal and Frappe ERPNext. The integration enables seamless synchronization of job data, application management, and candidate information between the two systems.
 

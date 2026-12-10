@@ -121,7 +121,7 @@ Names only; no values appear here.
 | `NODE_ENV` | `next.config.ts:6` | development fallback image host |
 | `NEXT_PUBLIC_ENABLE_SMART_MATCH` | `lib/careers/smart-match-flag.ts`; build argument in `Dockerfile` and `docker-compose.yml`, repository variable in `.github/workflows/release-develop.yml` and `.github/workflows/uat-image.yml` | shows AI Resume / Job Match and the resume drop when exactly `true` (A1.9); inlined at build time, so an image keeps the value it was built with |
 
-The remaining variables (Frappe API key and secret, Supabase, SMTP, Google and LinkedIn client IDs, site URL) are listed with their readers in SPEC-CAND-02 section 6.
+The remaining variables (Frappe API key and secret, SMTP, Google and LinkedIn client IDs, site URL) are listed with their readers in SPEC-CAND-02 section 6.
 
 - The two localStorage keys are `candidate-portal-theme` and `candidate-portal-brand` (`app/layout.tsx:77`).
 - The sessionStorage key is `showLoginToast` (`lib/contexts/auth-context.tsx:45`).
