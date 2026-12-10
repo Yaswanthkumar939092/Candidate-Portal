@@ -19,81 +19,45 @@ visibility — hides both pages. The desired behaviour is:
 - Every other page (Action Center, Documents, Candidate Dashboard, …)
   stays off until an explicit row enables it.
 
-## Required change — install patch; the method stays untouched
+## Required change
 
-The Candidate Portal Feature Flag doctype is the single source of truth.
-`get_candidate_feature_flags` reports exactly what is stored and never
-injects a default; a missing or deleted row therefore hides the page at the
-frontend. Defaults for Open Jobs and My Jobs are materialised as real
-doctype rows by an install patch, so admins see them in Desk and so the
-admin's choice (off, or explicitly deleted) survives every future migrate
-without being undone by a fallback in the method.
-
-Patch module: `recruitment.patches.add_default_candidate_portal_nav_flags`,
-registered in `recruitment/patches.txt`.
+In the body of `get_candidate_feature_flags` (after the doctype rows are
+collected into the response map, before it is returned), fill in the two
+default-on keys only when the doctype has not already supplied them:
 
 ```python
-# recruitment/patches/add_default_candidate_portal_nav_flags.py (shape only)
-import frappe
-
-DOCTYPE_NAME = "Candidate Portal Feature Flag"
-DEFAULT_ROWS = (("Open Jobs", 1), ("My Jobs", 1))
-
-def execute():
-    if not frappe.db.exists("DocType", DOCTYPE_NAME):
-        return
-    doc = frappe.get_single(DOCTYPE_NAME)
-    existing = {(r.page_name or "").strip().lower() for r in doc.feature_flags}
-    changed = False
-    for page_name, is_enabled in DEFAULT_ROWS:
-        if page_name.strip().lower() in existing:
-            continue
-        doc.append("feature_flags", {"page_name": page_name, "is_enabled": is_enabled})
-        changed = True
-    if changed:
-        doc.save(ignore_permissions=True)
+# recruitment/api/candidate_portal.py (shape, not committed here)
+@frappe.whitelist()
+def get_candidate_feature_flags():
+    _require_candidate_session()  # existing guard
+    doc = frappe.get_cached_doc("Candidate Portal Feature Flag")
+    flags = {
+        _snake_case(row.page_name): 1 if row.is_enabled else 0
+        for row in doc.feature_flags
+    }
+    # Default-on nav items: present without a doctype row means "shown".
+    # A row with is_enabled = 0 overrides the default and hides the page.
+    flags.setdefault("open_jobs", 1)
+    flags.setdefault("my_jobs", 1)
+    return flags
 ```
 
-The patch is idempotent and admin-respecting:
-  * each row is appended only when no row with that `page_name` is present
-    (case-insensitive match), so running the patch again adds nothing;
-  * an existing row (whatever its `is_enabled` value) is kept exactly as
-    is, so an admin's "off" choice is preserved across every future
-    `bench migrate`;
-  * `get_candidate_feature_flags` has no fallback that could re-enable a
-    row the admin disabled or deleted. **Off stays off until the admin
-    ticks it back on.**
+`setdefault` is load-bearing: it must not overwrite an explicit admin
+setting. If `"Open Jobs"` exists in the doctype with `is_enabled = 0`, the
+response must still carry `open_jobs: 0`.
 
-## Backend acceptance cases (added in cn-recruitment)
+## Backend acceptance cases (to add in cn-recruitment's spec)
 
-### `recruitment/api/test_candidate_feature_flags.py` (method)
-
-1. **Doctype rows are the only source of truth.** No rows → empty map;
-   nothing is injected.
-2. **Returns the doctype values as is.** Three rows reported verbatim as
-   `{open_jobs, my_jobs, action_center}`.
-3. **Admin off choice is reported as off.** A row with `is_enabled = 0`
-   returns `0` (the migration-persistence case).
-4. **Deleted row is absent from the response.** No safety net undoes an
-   admin's deletion.
-5. **Page name is snake-cased for the response key.** `"Candidate Dashboard"`
-   → `candidate_dashboard`.
-6. **Blank page name is skipped**, not emitted as an empty key.
-
-### `recruitment/recruitment/tests/test_add_default_candidate_portal_nav_flags.py` (patch)
-
-1. **Empty doctype gets both defaults.** Patch adds Open Jobs and My Jobs
-   with `is_enabled = 1`.
-2. **Admin's off choice persists through the patch.** A row with
-   `is_enabled = 0` is left alone; the patch only adds the other missing
-   default.
-3. **Running the patch twice is a no-op.** Idempotent.
-4. **An unrelated admin row (e.g. Action Center) is preserved.**
-5. **Only the missing default is added.** Partial seeding when one of
-   Open Jobs / My Jobs already exists.
-6. **Case-insensitive match.** An existing `"open jobs"` row is
-   recognised, so no duplicate row is inserted that would hide the
-   admin's setting.
+1. **Open Jobs default-on.** Doctype has no row for Open Jobs; method
+   returns `open_jobs: 1`.
+2. **My Jobs default-on.** Same shape.
+3. **Admin can disable.** Doctype has a row with `page_name = "Open Jobs"`
+   and `is_enabled = 0`; method returns `open_jobs: 0`.
+4. **Other pages stay off by default.** Doctype has no row for Action
+   Center; method's return has no `action_center` key (frontend's default
+   `false` applies).
+5. **Session guard unchanged.** A guest caller still gets the existing
+   `PermissionError` / 403, not a flags object.
 
 ## Deploy order
 
