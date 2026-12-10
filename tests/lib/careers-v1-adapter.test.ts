@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fromV1Opening, listLiveOpenings, matchesQuery } from "@/lib/careers/openings";
+import { fromV1Opening, listLiveOpenings, matchesQuery, type V1OpeningRow } from "@/lib/careers/openings";
 
-const listRow = {
+const listRow: V1OpeningRow = {
   name: "HR-OPN-7",
   job_title: "Payroll Analyst",
   designation: "Analyst",

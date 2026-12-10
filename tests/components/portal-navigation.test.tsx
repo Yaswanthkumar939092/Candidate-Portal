@@ -132,7 +132,7 @@ describe("PortalNavigation", () => {
           applications: [{ id: "APP-1" }, { id: "APP-2" }],
         },
       },
-    } as ReturnType<typeof applicantStatusHook.useApplicantStatus>)
+    } as unknown as ReturnType<typeof applicantStatusHook.useApplicantStatus>)
 
     mockSignOut.mockResolvedValue(undefined)
   })
@@ -417,7 +417,7 @@ describe("PortalNavigation", () => {
           applications: [],
         },
       },
-    } as ReturnType<typeof applicantStatusHook.useApplicantStatus>)
+    } as unknown as ReturnType<typeof applicantStatusHook.useApplicantStatus>)
 
     render(<PortalNavigation />)
     expect(screen.queryByText("2")).toBeNull()

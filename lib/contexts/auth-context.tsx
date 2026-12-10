@@ -11,7 +11,6 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import {
   auth,
-  getProfile,
   profileFromFrappeUser,
   type FrappeAuthUser,
 } from "@/lib/auth";

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, type Mock } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   DynamicSurveyForm,
@@ -95,15 +95,17 @@ vi.mock("@/components/ui/select", () => ({
   ),
 }));
 
+type SubmitFn = React.ComponentProps<typeof DynamicSurveyForm>["onSubmit"];
+
 function renderSurvey({
   components = [],
   values = {},
-  onSubmit = vi.fn(),
+  onSubmit = vi.fn<SubmitFn>(),
   isSubmitting = false,
 }: {
   components?: FormioComponent[];
   values?: Record<string, any>;
-  onSubmit?: ReturnType<typeof vi.fn>;
+  onSubmit?: Mock<SubmitFn>;
   isSubmitting?: boolean;
 } = {}) {
   render(

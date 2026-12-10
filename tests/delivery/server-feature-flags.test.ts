@@ -65,7 +65,7 @@ describe("server feature flags (authenticated doctype read)", () => {
     vi.stubEnv("FRAPPE_API_KEY", "ak");
     vi.stubEnv("FRAPPE_API_SECRET", "sk");
 
-    const spy = vi.fn(async (url: string) => {
+    const spy = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes("get_public_flags")) {
         return json({ message: { careers_public_enabled: false } });
       }
@@ -125,7 +125,7 @@ describe("server feature flags (authenticated doctype read)", () => {
 
   // Spec: CAND-02-A8.1C (docs/spec/clauses/02-api-client-and-backend-contract.md#cand-02-a8-1c)
   it("does not call the authenticated endpoint without a cookie", async () => {
-    const spy = vi.fn(async () => json({ message: { careers_public_enabled: true } }));
+    const spy = vi.fn(async (_url: string) => json({ message: { careers_public_enabled: true } }));
     vi.stubGlobal("fetch", spy);
 
     await getServerFeatureFlags();

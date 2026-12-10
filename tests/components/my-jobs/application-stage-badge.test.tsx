@@ -43,7 +43,8 @@ describe("ApplicationStageBadge", () => {
 
   describe("Fallback Behavior", () => {
     it("defaults to pending style for unknown stage", () => {
-      render(<ApplicationStageBadge stage="unknown" as any />)
+      // A stage the type does not allow, to reach the fallback.
+      render(<ApplicationStageBadge stage={"unknown" as never} />)
       expect(screen.getByText("Applied")).toBeTruthy()
     })
   })
