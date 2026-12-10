@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, cleanup as cleanupRender, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import OpenJobsPage from "@/app/(portal)/open-jobs/page";
 import { useAuth } from "@/lib/contexts/auth-context";
 import { useJobOpening, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
@@ -276,6 +276,116 @@ describe("OpenJobsPage - resume match (PWHR-3056)", () => {
     fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [new File(["x"], "cv.exe")] } });
     expect(screen.getByRole("alert")).toHaveTextContent("Upload a PDF, DOCX file.");
     expect(mockMatchMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("OpenJobsPage - match rows (RM-10..RM-14)", () => {
+  const config = { enabled: true, accepted_extensions: ["pdf", "docx"], max_mb: 5, min_percent: 0 };
+  const cv = () => new File(["%PDF-1.4 x"], "cv.pdf", { type: "application/pdf" });
+  const scored = (name: string, title: string, percentage: number, matched: string[], skills: string[], show = true) => ({
+    ...ROW(name, title, percentage, show),
+    skills,
+    match: { percentage, scored: percentage > 0, show, matched_skills: matched, missing_skills: [] },
+  });
+  const rowOf = (title: string) => screen.getByRole("article", { name: title });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMatchConfig.mockReturnValue(config);
+    mockTakePendingResume.mockResolvedValue(null);
+    vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
+    vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
+    vi.mocked(useGetSavedJobs).mockReturnValue({ data: { saved_job_openings: [] }, isLoading: false } as any);
+    vi.mocked(useJobOpening).mockReturnValue({
+      data: {
+        columns: [],
+        openings: [{ name: "HR-OPN-1", job_title: "Plain Order Job", company: "Test Corp", location: "Pune", status: "Open" }],
+      },
+    } as any);
+  });
+
+  const dropWith = async (rows: unknown[], firstTitle: string) => {
+    mockMatchMutate.mockImplementation((_file: File, opts: { onSuccess: (r: unknown) => void }) =>
+      opts.onSuccess({ openings: rows, missing: [], total: rows.length }),
+    );
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), { target: { files: [cv()] } });
+    await screen.findByText(firstTitle);
+  };
+
+  it("lays the ranked jobs out as one row per line and keeps the plain list a grid", async () => {
+    render(<OpenJobsPage />);
+    expect(screen.getByTestId("job-list")).toHaveAttribute("data-layout", "grid");
+    cleanupRender();
+
+    await dropWith([scored("A", "Best Fit", 80, [], []), scored("B", "Next Fit", 40, [], [])], "Best Fit");
+    expect(screen.getByTestId("job-list")).toHaveAttribute("data-layout", "rows");
+    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["Best Fit", "Next Fit"]);
+  });
+
+  it("shows a match bar at the percentage, coloured by tier", async () => {
+    await dropWith(
+      [scored("A", "High Fit", 80, [], []), scored("B", "Mid Fit", 30, [], []), scored("C", "Low Fit", 10, [], [])],
+      "High Fit",
+    );
+    const bar = (title: string) => within(rowOf(title)).getByRole("progressbar", { name: "Match with resume" });
+    expect(bar("High Fit")).toHaveAttribute("aria-valuenow", "80");
+    expect(bar("High Fit")).toHaveAttribute("data-tier", "high");
+    expect(bar("Mid Fit")).toHaveAttribute("data-tier", "medium");
+    expect(bar("Low Fit")).toHaveAttribute("data-tier", "low");
+    expect(within(rowOf("High Fit")).getByText("match with resume")).toBeInTheDocument();
+  });
+
+  it("shows no match block for a row under the minimum", async () => {
+    await dropWith([scored("A", "Best Fit", 80, [], []), scored("B", "Weak Fit", 5, [], [], false)], "Best Fit");
+    expect(within(rowOf("Weak Fit")).queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(within(rowOf("Weak Fit")).queryByText("5%")).not.toBeInTheDocument();
+  });
+
+  it("marks only the first-ranked job as the best match", async () => {
+    await dropWith([scored("A", "Best Fit", 80, [], []), scored("B", "Next Fit", 80, [], [])], "Best Fit");
+    expect(screen.getAllByText("Best match")).toHaveLength(1);
+    expect(within(rowOf("Best Fit")).getByText("Best match")).toBeInTheDocument();
+    expect(rowOf("Best Fit")).toHaveAttribute("data-best-match", "true");
+    expect(rowOf("Next Fit")).not.toHaveAttribute("data-best-match");
+  });
+
+  it("marks no job when nothing scored", async () => {
+    await dropWith([scored("A", "No Fit", 0, [], []), scored("B", "Also None", 0, [], [])], "No Fit");
+    expect(screen.queryByText("Best match")).not.toBeInTheDocument();
+  });
+
+  it("a search that hides the best match marks no other row", async () => {
+    await dropWith([scored("A", "Backend Engineer", 80, [], []), scored("B", "Sales Lead", 70, [], [])], "Backend Engineer");
+    fireEvent.change(screen.getByPlaceholderText(/Search by job title/), { target: { value: "sales" } });
+    await waitFor(() => expect(screen.queryByText("Backend Engineer")).not.toBeInTheDocument());
+    expect(screen.queryByText("Best match")).not.toBeInTheDocument();
+  });
+
+  it("highlights the skills the server matched, ignoring case", async () => {
+    await dropWith([scored("A", "Best Fit", 60, ["Python"], ["python", "Go"])], "Best Fit");
+    const row = rowOf("Best Fit");
+    expect(within(row).getByText("python").closest("[data-matched]")).toHaveAttribute("data-matched", "true");
+    expect(within(row).getByText("Go").closest("[data-matched]")).toHaveAttribute("data-matched", "false");
+    expect(within(row).getAllByText("(matched)")).toHaveLength(1);
+  });
+
+  it("counts the ranked jobs after a search", async () => {
+    await dropWith(
+      [scored("A", "Backend Engineer", 80, [], []), scored("B", "Sales Lead", 70, [], []), scored("C", "Data Engineer", 60, [], [])],
+      "Backend Engineer",
+    );
+    expect(screen.getByText("3 jobs")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText(/Search by job title/), { target: { value: "sales" } });
+    expect(await screen.findByText("1 job")).toBeInTheDocument();
+  });
+
+  it("names the matched file in the resume panel", async () => {
+    await dropWith([scored("A", "Best Fit", 80, [], [])], "Best Fit");
+    const panel = screen.getByRole("region", { name: "Resume match" });
+    expect(within(panel).getByText("cv.pdf")).toBeInTheDocument();
+    expect(within(panel).getByText("Jobs are ranked by how well your resume matches.")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: /Clear resume/ })).toBeInTheDocument();
   });
 });
 

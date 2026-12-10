@@ -37,11 +37,18 @@ export function ResumeMatchPanel({ config, file, matching, matched, error, missi
 
   if (matched && file) {
     return (
-      <section aria-label="Resume match" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <FileText className="size-4 shrink-0 text-primary" aria-hidden="true" />
-          <span className="truncate font-medium text-foreground">{file.name}</span>
-          <span className="text-muted-foreground">Jobs are ranked by how well your resume matches.</span>
+      <section
+        aria-label="Resume match"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-primary bg-card px-5 py-4"
+      >
+        <div className="flex min-w-[14rem] flex-1 items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary" aria-hidden="true">
+            <FileText className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-foreground">{file.name}</p>
+            <p className="text-xs text-muted-foreground">Jobs are ranked by how well your resume matches.</p>
+          </div>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={onClear}>
           <X className="mr-1 size-4" aria-hidden="true" />
