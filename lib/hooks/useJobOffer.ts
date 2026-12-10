@@ -61,6 +61,12 @@ export const useUpdateJobOfferStatus = () => {
         { status: variables.status }
       );
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      // The letters fetched while deciding are the unsigned ones. Accepting
+      // stamps the candidate's name, signature and date onto the letter, so the
+      // review must re-render it instead of reusing that copy for 5 minutes
+      // (the candidate saw a blank "Accepted by" block right after signing).
+      queryClient.removeQueries({ queryKey: ["jobOfferLetters", variables.appl] });
+      queryClient.invalidateQueries({ queryKey: ["jobOfferSummary", variables.appl] });
     },
   });
 };
