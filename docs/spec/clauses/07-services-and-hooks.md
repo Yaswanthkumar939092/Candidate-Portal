@@ -18,13 +18,13 @@ The live modules fall into three shapes:
 2. **Direct-`fetch` services.** `ctc-proposal` and `direct-applicant-form` build their own request against `frappeApiBase()`, read `message` out of the body and raise `frappeErrorMessage` text on a non-OK reply (`lib/services/ctc-proposal.ts:11-26`, `lib/services/direct-applicant-form.ts:13-31`). `jobOffer.isCultureBookAvailable` and `useNonWorkingDays` also call `fetch` directly (`lib/services/jobOffer.ts:128-147`, `lib/hooks/useNonWorkingDays.ts:28-47`).
 3. **Hooks.** Each hook wraps one service call in `useQuery` or `useMutation`, fixing the query key, the `enabled` gate, the stale time and which caches a mutation invalidates (`lib/hooks/useJobOffer.ts:5-12`, `lib/hooks/useCtcProposal.ts:7-27`).
 
-Six modules are legacy: they are built into the image but no live file imports them (section 9, G1; SPEC-CAND-02 G5, PWHR-1515). They are `lib/services/email.ts`, `sso.ts`, `sync.ts`, `frappe-env.ts`, `employee-detection.ts` and `onboarding.ts`. Five of them talk to Supabase, to a server-side Frappe client that the portal does not otherwise use, or to both (`lib/services/sso.ts:95-100`, `lib/services/sync.ts:1,3`, `lib/services/frappe-env.ts:261-265`, `lib/services/employee-detection.ts:22-27`, `lib/services/onboarding.ts:15-19`); `email.ts` reaches neither — it builds a `nodemailer` transport from the `SMTP_*` variables (`lib/services/email.ts:1,88-103`). Their tests still run; this clause maps a representative test per module and lists the rest (section 10).
+One module is legacy: `lib/services/email.ts` is built into the image but no live file imports it (section 9, G1). It builds a `nodemailer` transport from the `SMTP_*` variables (`lib/services/email.ts:1,88-103`). Its tests still run; this clause maps a representative test and lists the rest (section 10). The five other legacy modules (`sso.ts`, `sync.ts`, `frappe-env.ts`, `employee-detection.ts`, `onboarding.ts`), which talked to Supabase, were removed together with the Supabase client and their tests (PWHR-1515, SPEC-CAND-02 G5); the portal has no Supabase dependency.
 
 What the backend does with any of these calls — who may read a proposal, how a job offer is approved, what a survey is for — is in the `recruitment` app and is not described here.
 
 ## 2. Boundaries
 
-- In: `lib/services/{jobOffer,jobOpeningService,action-center,savedJobsService,pre-offer,profileService,ctc-proposal,direct-applicant-form,careers-upload,home,survey,email,sso,sync,frappe-env,employee-detection,onboarding}.ts` (`careers-upload` added after `Described at`, OPS-1018) and `lib/hooks/{useJobOffer,useJobOpening,useSavedJobs,useAcationCenter,usePreOfferForm,useCtcProposal,useDirectApplicantForm,useUpdateProfile,useChangePassword,useHomeContent,useSurvey,useDebounce,useNonWorkingDays,useExternalConsentHandoff,usePublicBranding,usePublicOpenings}.ts`.
+- In: `lib/services/{jobOffer,jobOpeningService,action-center,savedJobsService,pre-offer,profileService,ctc-proposal,direct-applicant-form,careers-upload,home,survey,email}.ts` (`careers-upload` added after `Described at`, OPS-1018) and `lib/hooks/{useJobOffer,useJobOpening,useSavedJobs,useAcationCenter,usePreOfferForm,useCtcProposal,useDirectApplicantForm,useUpdateProfile,useChangePassword,useHomeContent,useSurvey,useDebounce,useNonWorkingDays,useExternalConsentHandoff,usePublicBranding,usePublicOpenings}.ts`.
 - Out: `lib/frappe-api.ts`, `lib/frappe-base.ts`, `lib/frappe-error.ts`, `lib/services/{feature-flags,candidate-branding,auth-page-content,uploadProofFile}.ts` and `lib/hooks/useCandidateFeatureFlags.ts` are SPEC-CAND-02. `lib/hooks/useCandidateBranding.ts` and `lib/hooks/useAuthPageContent.ts` wrap the two services SPEC-CAND-02 A5.1 and A5.2 describe, so they are out here; what SPEC-CAND-02 does not state is their query keys, stale times and `retry` setting (section 10). `lib/auth.ts` and `lib/hooks/useAuthSettings.ts` are SPEC-CAND-03. `lib/hooks/useDashboard.ts`, `lib/services/dashboard.ts`, `lib/hooks/useApplicantStatus.ts`, `lib/services/applicantStatusService.ts` and `lib/utils/dpdp-consent.ts` are SPEC-CAND-04. `lib/services/candidate-onboarding.ts`, `link-field.ts` and the onboarding hooks are SPEC-CAND-05. Every page and component that calls these hooks is out: this clause stops at the hook's return value.
 - Neighbouring clauses: SPEC-CAND-02 for how `FrappeAPI` builds a request and turns a failure into an `Error`; SPEC-CAND-04 for `lib/utils/dpdp-consent.ts`, whose helpers `useExternalConsentHandoff` calls.
 - Extension points: a new backend call is a new method on an existing service object plus a hook that names a new query key.
@@ -121,15 +121,9 @@ What the backend does with any of these calls — who may read a proposal, how a
 
 ### A11: Legacy modules
 
-These modules have no importer in `app/`, `lib/` or `components/` outside the legacy set itself (G1). They are described, not live.
+This module has no importer in `app/`, `lib/` or `components/` (G1). It is described, not live. Rules A11.1 to A11.4, A11.6 and A11.7 described the removed Supabase-backed modules and are retired; their numbers are not reused.
 
-- A11.1: `FrappeClient.request` builds `<frappe_url without a trailing slash><endpoint>` with the `params` appended, sends an `Authorization: token <key>:<secret>` header when both API credentials are set, else a bearer of a session id, else logs in with username and password first; a 401 or 403 becomes `FrappeAuthError`, any other non-OK status becomes `FrappeApiError` carrying the status and the body text, and every call aborts after `timeout` milliseconds (default 30000) (`lib/services/frappe-env.ts:30-117`). [CAND-07-A11.1A] [CAND-07-A11.1B]
-- A11.2: `FrappeEnvironmentManager.getActiveConfig` reads the active row of the Supabase table `frappe_environments`, caches it for five minutes and falls back to `FRAPPE_BASE_URL` and the four `FRAPPE_*` credential variables, throwing when no URL is configured (`lib/services/frappe-env.ts:249,254-301`). [CAND-07-A11.1C]
-- A11.3: `FrappeSyncService.syncAll` runs the job, application and company syncs one after another and adds their counts into one summary (`lib/services/sync.ts:546-574`). [CAND-07-A11.2A]
-- A11.4: `FrappeSSOProvider.generateAuthUrl` builds a `frappe.integrations.oauth2.authorize` URL with the client id, redirect URI, `response_type=code`, the scope `openid email profile` and the caller's state (`lib/services/sso.ts:31-40`). [CAND-07-A11.3A]
 - A11.5: `EmailService.sendBulkEmails` sends each message in turn and counts it as sent or failed from the boolean the per-template send returned, waiting `delayMs` between messages when that is above zero; a message that throws out of the send is logged and counted as failed by the loop's own `catch` (`lib/services/email.ts:215-257`). `sendEmail` swallows a rejected transport and returns false itself, so a refused send reaches the `success === false` branch rather than that `catch` (`lib/services/email.ts:141-148,239-243`). [CAND-07-A11.4A]
-- A11.6: `InternalEmployeeDetector.detectInternal` tries the Supabase `company_domains` table first and falls back to a Frappe Employee lookup, which is skipped silently when Frappe is unreachable (`lib/services/employee-detection.ts:18-34,39-48,54-59`). [CAND-07-A11.5A]
-- A11.7: `OnboardingService.submitForReview` throws `No onboarding data found` with no record, and `Missing required steps: <names>` listing every one of the seven required steps that holds no data (`lib/services/onboarding.ts:49-69`). [CAND-07-A11.6A]
 
 
 
@@ -149,7 +143,7 @@ Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those
 - The link token travels in the URL query for every token-mode call, including the PDF and culture-book URLs that end up in an `<img>`/`<iframe>` source (`lib/services/jobOffer.ts:99-116`, `lib/services/direct-applicant-form.ts:43`). See section 8.
 - `profileService.changePassword` sends the current and new password in a POST body, never in the URL (`lib/services/profileService.ts:33-37`).
 - No module in this clause writes to `localStorage`, `sessionStorage` or a cookie; the only client-side state is the React Query cache and the module-level promise in `useNonWorkingDays` (`lib/hooks/useNonWorkingDays.ts:26`).
-- The legacy modules read and write Supabase tables `frappe_environments`, `sso_providers`, `company_domains`, `profiles`, `onboarding_data`, `jobs`, `applications` and `companies`, and read `FRAPPE_API_KEY`, `FRAPPE_API_SECRET`, `FRAPPE_USERNAME`, `FRAPPE_PASSWORD` and the `SMTP_*` variables (`lib/services/frappe-env.ts:261-265,292-295`, `lib/services/sso.ts:95-100`, `lib/services/employee-detection.ts:22-27`, `lib/services/onboarding.ts:15-19`, `lib/services/email.ts:89-95`). `company_domains` is read at `lib/services/employee-detection.ts:23` and `profiles` is written at `lib/services/employee-detection.ts:67`. Those variables are inventoried in SPEC-CAND-02 section 6.
+- The legacy mail module reads the `SMTP_*` variables (`lib/services/email.ts:89-95`). Those variables are inventoried in SPEC-CAND-02 section 6.
 - Statutory source: not applicable. The DPDP consent text, its wording and the consent record itself come from the backend; this clause only moves a URL and a session id (`lib/services/jobOffer.ts:166-215`). The data-protection rule behind that flow is described where the consent decision lives, SPEC-CAND-04.
 
 ## 5. Errors and edge behaviour
@@ -170,7 +164,7 @@ Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those
 - `NEXT_PUBLIC_FRAPPE_URL` and `FRAPPE_BASE_URL` decide the base URL of every direct `fetch` through `frappeApiBase()` (SPEC-CAND-02); the `FrappeAPI` services inherit the same base (`lib/services/ctc-proposal.ts:13`, `lib/services/jobOffer.ts:107`).
 - `CONSENT_STATUS_POLL_MS` is the only tunable constant in this clause: 3000 ms, exported and read by the return page (`lib/hooks/useJobOffer.ts:107,152`).
 - Stale times are constants in the hook files: five minutes for the offer summary, availability and letters, one minute for the offer status and the pre-offer form, ten minutes for the consent form, the post-login route and public branding, one hour for the rejection reasons and the home content, five minutes for public openings, and zero for the consent status (`lib/hooks/useJobOffer.ts:10,39,48,79,87,96,150`, `lib/hooks/usePreOfferForm.ts:9`, `lib/hooks/useSurvey.ts:9`, `lib/hooks/useHomeContent.ts:8`, `lib/hooks/usePublicBranding.ts:20`, `lib/hooks/usePublicOpenings.ts:16`).
-- The legacy modules read `FRAPPE_BASE_URL`, `FRAPPE_API_KEY`, `FRAPPE_API_SECRET`, `FRAPPE_USERNAME`, `FRAPPE_PASSWORD`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` and `FROM_NAME`, with defaults for the mail host, port and sender (`lib/services/frappe-env.ts:285-295`, `lib/services/email.ts:89-99`). The same list is in SPEC-CAND-02 section 6.
+- The legacy mail module reads `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `FROM_EMAIL` and `FROM_NAME`, with defaults for the mail host, port and sender (`lib/services/email.ts:89-99`). The same list is in SPEC-CAND-02 section 6.
 - No feature flag gates any module in this clause at `Described at`; on the deployment branch `useHomeContent` gains `enabled: HOME_PROMO_ENABLED` (header).
 
 ## 7. Scheduled jobs, hooks and patches
@@ -180,7 +174,7 @@ No module in this clause is run by a scheduler, and no cron or queue worker ship
 - `useConsentSessionStatus` polls every 3000 ms until `consent_given` turns true (`lib/hooks/useJobOffer.ts:151-153`).
 - `useDebounce` holds a `setTimeout` per value change and clears it on the next change or on unmount (`lib/hooks/useDebounce.ts:6-14`).
 
-`useNonWorkingDays` runs its fetch once per module load through a module-level promise, not on a schedule (`lib/hooks/useNonWorkingDays.ts:26-47`). The legacy `FrappeSyncService` is a manual batch run with no scheduler in this repo (`lib/services/sync.ts:546-574`).
+`useNonWorkingDays` runs its fetch once per module load through a module-level promise, not on a schedule (`lib/hooks/useNonWorkingDays.ts:26-47`).
 
 ## 8. Static security and performance observations
 
@@ -190,19 +184,18 @@ No module in this clause is run by a scheduler, and no cron or queue worker ship
 - Security: `jobApplicationService.getJobApplicationForm` logs the whole error object to the console, which in a browser puts the backend's message into the devtools log (`lib/services/jobOpeningService.ts:135`).
 - Security: Raise Request no longer uses `FrappeAPI.getresourceDocumentData`; the two services call the named methods `get_my_raise_requests` and `create_raise_request`, which take no e-mail, so a candidate cannot name another candidate in the request (`lib/services/action-center.ts`).
 - Security: file uploads here go through `directApplicantFormService.uploadFile`, which sends the `File` as-is with no type or size check in the client; what is accepted is decided by `recruitment.api.direct_applicant_portal.upload_my_file` (`lib/services/direct-applicant-form.ts:64-71`).
-- Security (legacy): `FrappeClient` puts the API key and secret in an `Authorization` header and, without them, posts the username and password to `/api/method/login` and keeps the returned `sid` in memory (`lib/services/frappe-env.ts:40-45,55-76`).
 - Performance: `useConsentSessionStatus` issues one request every three seconds for as long as the return page is open; it stops only when `consent_given` is truthy, so a declined, expired or errored reply keeps the poll running, and the single call site never supplies the `enabled` argument. It does stop in a background tab (`lib/hooks/useJobOffer.ts:107,150-153`, `app/(portal)/job_offer/consent/return/page.tsx:63,80-82`). Issue: PWHR-1773.
 - Performance: `isCultureBookAvailable` cancels the PDF body instead of reading it, so the probe costs the headers only (`lib/services/jobOffer.ts:134,139`). Not filed: recorded as what the code already avoids.
 - Performance: `useNonWorkingDays` shares one module-level in-flight promise across every field on a form, so several date pickers make one request (`lib/hooks/useNonWorkingDays.ts:26,28-47`). Not filed: recorded as what the code already avoids.
 - Performance: the offer page waits for the summary before the letters request may start, then `PdfViewer` fetches the same PDF again as a Blob and `downloadPdf` fetches it a third time; `useJobOfferPdf` and `useCultureBookPdf` rebuild the URL string on every render, with no query and no memo, and the two components key the same hooks differently when a token is in play (`app/(portal)/job_offer/page.tsx:37,58-62,185-190,204-207,219`, `app/(portal)/job_offer/PdfViewer.tsx:27,31,54`, `lib/hooks/useJobOffer.ts:7,19-27,45`). Issue: PWHR-1776.
 - Performance: `usePreOfferForm`, `useJobApplicationForm`, `useActionCenter` and the campus `useJobOpening` run without an `enabled` gate, so each issues a request before its key input is known and that answer is discarded when the real value arrives; the siblings beside the first three do gate (`lib/hooks/usePreOfferForm.ts:6-11,21`, `lib/hooks/useJobOpening.ts:47,81-89`, `lib/hooks/useAcationCenter.ts:7-14,20`, `app/campus-apply/page.tsx:54-59,95-97`). Issue: PWHR-1775.
 - Performance: the action centre asks for `limit: 100000` with `fields: ["*"]` and maps the whole reply in memory with no pager, while the saved-jobs and action-centre reads send no bound at all; the main openings list is backend-paged at six per request, and no list issues a request per row (`app/(portal)/action-center/page.tsx:229-233,241-243`, `lib/services/action-center.ts:3-9,13-20`, `lib/services/savedJobsService.ts:4-12`, `lib/frappe-api.ts:154-155,176-177`, `lib/services/jobOpeningService.ts:10-27`, `app/(portal)/open-jobs/page.tsx:25`). Issue: PWHR-1774.
-- Performance (legacy): `FrappeSyncService` loops over every fetched record and issues at least one Supabase query per record inside the loop, `syncAll` runs its three passes one after another, and `EmailService.sendBulkEmails`, `detectInternal`, `createFrappeEmployee` and `getClient` each chain sequential round trips; `FrappeSyncService` has no caller under `app/`, `lib/` or `components/` (`lib/services/sync.ts:80,152-155,182-188,219-234,295-298,451-454,560-562`, `lib/services/email.ts:225,231,246-249`, `lib/services/employee-detection.ts:54-59`, `lib/services/onboarding.ts:112-197`, `lib/services/frappe-env.ts:305-308`). Issue: PWHR-1777.
+- Performance (legacy): `EmailService.sendBulkEmails` sends one message after another, with no caller under `app/`, `lib/` or `components/` (`lib/services/email.ts:225,231,246-249`). Issue: PWHR-1777.
 - Performance: nine queries in this clause set no `staleTime`, so each decides freshness by the client default, which `app/providers.tsx:9` never sets (`lib/hooks/useAcationCenter.ts:7-14,17-21`, `lib/hooks/useJobOpening.ts:25-50,65-70,81-89`, `lib/hooks/useSavedJobs.ts:5-10`, `lib/hooks/usePreOfferForm.ts:18-22`, `lib/hooks/useCtcProposal.ts:8-14`, `lib/hooks/useDirectApplicantForm.ts:7-13`). Issue: PWHR-1754.
 
 ## 9. Known gaps / open questions
 
-- G1: The six legacy modules have no importer outside the legacy set. A script that read every `from "…"`, `import("…")` and `require("…")` specifier in the 234 `.ts`, `.tsx`, `.js`, `.jsx` and `.mjs` files under `app/`, `lib/`, `components/` and `types/` at `Described at` found zero importers of `lib/services/email.ts`, `lib/services/sso.ts`, `lib/services/sync.ts`, `lib/services/employee-detection.ts` and `lib/services/onboarding.ts`, and three importers of `lib/services/frappe-env.ts` — `lib/services/employee-detection.ts:2`, `lib/services/onboarding.ts:2` and `lib/services/sync.ts:3`, all legacy themselves. The repo has no `middleware.ts`, and the root config `next.config.ts` was outside the scanned set. Issue: PWHR-1515 (SPEC-CAND-02 G5).
+- G1: The legacy mail module `lib/services/email.ts` has no importer under `app/`, `lib/`, `components/` or `types/`. The five Supabase-backed legacy modules, `lib/supabase.ts`, `lib/supabase-admin.ts`, `lib/middleware/auth.ts`, `lib/api-utils.ts`, `lib/utils/errors.ts` and `lib/utils/api.ts` had no importer reachable from `app/` either, and were removed with `@supabase/supabase-js` (PWHR-1515, SPEC-CAND-02 G5).
 - G2: Not a defect; premise withdrawn. An earlier draft of this clause read `appl && enabled ? … : null` as yielding the empty string for `useJobOfferPdf("")` and `useCultureBookPdf("")`. It does not: `""` is falsy, the conditional takes its else branch and both hooks return `pdfUrl: null` (`lib/hooks/useJobOffer.ts:20,25`). The guard a caller needs — `pdfUrl !== null` — is therefore exact, and the behaviour is benign. PWHR-1553 was filed on the withdrawn reading and needs re-triage; no code change is asked for here.
 - G3: Withdrawn. The two doctype spellings no longer exist: Raise Request uses named session-scoped methods instead of the generic resource route (OPS-968). PWHR-1554 was filed on the old reading and needs re-triage.
 - G4: `useJobOpening`'s campus branch builds `pagination.limit` as `openings.length || 10`, so the page size reported to the UI is the row count rather than the requested limit, and 10 when the invite lists nothing (`lib/hooks/useJobOpening.ts:41`). Issue: PWHR-1555.
@@ -212,7 +205,7 @@ No module in this clause is run by a scheduler, and no cron or queue worker ship
 - G8: `jobOfferService.getJobOfferLetters` and `getJobOfferPdfUrl` call the same backend method, one as JSON and one as a document URL; whether the backend distinguishes them only by the `separate` parameter is a backend fact not read (`lib/services/jobOffer.ts:107,224-230`). Not filed: backend question.
 - G9: The hook file is named `useAcationCenter.ts` — a misspelling of "action" — while every export inside spells it correctly (`lib/hooks/useAcationCenter.ts:6,16,25`). Not filed: naming only.
 - G10: Branch drift: on `deploy/hybrowbase-candidate-20261025` the careers list, submit and field endpoints move to `recruitment.api.v1.candidate.*` with different parameter names and a client-built pagination, and `useHomeContent` is gated by a milestone flag (header). The existing tests in `tests/lib/services/jobOpeningService.test.ts` assert the `develop` endpoints, so they describe only `develop`. Issue: PWHR-1556.
-- G11: Every case here stubs `fetch`, `FrappeAPI`, the router or the service module; none talks to a real Frappe site or a real Supabase project. Hosted CI is UNVERIFIED.
+- G11: Every case here stubs `fetch`, `FrappeAPI`, the router or the service module; none talks to a real Frappe site. Hosted CI is UNVERIFIED.
 - Statutory source: not applicable.
 
 ## 10. Uncovered behaviour
@@ -230,14 +223,9 @@ Counts were taken with `grep -c -E '^\s*(it|test)\('` over each file at `Describ
 - A5.5, the `default` fallback of the pre-offer status field and a form with no status field at all: CAND-07-A5.1D pins the `value` path only. Not filed: no test written.
 - A8.1, `useDebounce` with a changing `delay`: the case changes the value only. Not filed: no test written.
 - A8.3, a non-OK reply or a rejected fetch in `useNonWorkingDays`: the module-level promise cache keeps the first outcome for the rest of the module's life, so reaching a second outcome needs the module registry reset (`vi.resetModules()` and a fresh dynamic import) rather than another render. CAND-07-A8.2B pins the success path and the disabled path only and does not reset the registry. Not filed: no test written.
-- `tests/lib/services/frappe-env.test.ts` (27 tests): 3 are mapped (A11.1, A11.2). The remaining 24 cover `FrappeClient.ping`, `getJobOpenings`, `createJobApplicant`, `createUser`, `createEmployee`, `checkEmployeeExists`, query and body building, the trailing-slash rule, the two error classes, and the manager's `switchEnvironment`, `testConnection`, `listEnvironments` and `seedLocalEnv`. Not mapped: legacy module, see G1.
-- `tests/lib/services/sync.test.ts` (6 tests): 1 is mapped. The other 5 cover `syncJobs`, `syncApplications`, `syncCompanies` and both `testConnection` paths. Not mapped: legacy module, see G1.
-- `tests/lib/services/sso.test.ts` (5 tests): 1 is mapped. The other 4 cover `handleCallback`, `getProvider`, `createOrLinkUser` and `validateEmailDomain`. Not mapped: legacy module, see G1.
 - `tests/lib/services/email.test.ts` (9 tests): 1 is mapped. The other 8 cover `sendEmail`, `verifyConnection`, the four template senders and the bulk success path. Not mapped: legacy module, see G1.
-- `tests/lib/services/employee-detection.test.ts` (9 tests): 1 is mapped. The other 8 cover `detectByDomain`, `detectByFrappe` and the remaining `detectInternal` branches. Not mapped: legacy module, see G1.
-- `tests/lib/services/onboarding.test.ts` (11 tests): 1 is mapped. The other 10 cover `getOnboardingData`, `saveStep`, `approveOnboarding`, `rejectOnboarding`, `createFrappeEmployee` and the rest of `submitForReview`. Not mapped: legacy module, see G1.
 - `lib/hooks/useCandidateBranding.ts` and `lib/hooks/useAuthPageContent.ts`: no clause in this set states their query keys (`["candidate-branding"]`, `["auth-page-content"]`), their one-hour stale times or the `retry: false` on the auth-content hook (`lib/hooks/useCandidateBranding.ts:5-9`, `lib/hooks/useAuthPageContent.ts:5-10`). SPEC-CAND-02 A5.1 and A5.2 describe only the two services underneath them, so the hooks themselves are out of this clause (section 2) and unspecified. Their existing tests (`tests/lib/hooks/useCandidateBranding.test.tsx`, `tests/lib/hooks/useAuthPageContent.test.tsx`) are mapped by no case. Not filed: the owning clause is SPEC-CAND-02 and PWHR-1368 can map them there.
-- No test in this clause's scope is `it.skip`, `describe.skip`, `it.todo` or `it.each`: a grep for `(it|test)\.(skip|todo|only|each)` and `describe\.skip` over the 24 test files this clause cites — the 18 existing files named above and in section 11, plus the six `tests/spec/cand-07-*.test.ts(x)` files added here — found none.
+- No test in this clause's scope is `it.skip`, `describe.skip`, `it.todo` or `it.each`: a grep for `(it|test)\.(skip|todo|only|each)` and `describe\.skip` over the 19 test files this clause cites — the 13 existing files named above and in section 11, plus the six `tests/spec/cand-07-*.test.ts(x)` files added here — found none.
 
 ## 11. Acceptance cases
 
@@ -275,7 +263,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names a method containing `get_job_offer_summary` and passes `{ appl, token }`; the resolved object is returned as given `lib/services/jobOffer.ts:87-93`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getJobOfferSummary calls FrappeAPI.get with token if provided`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It matches the method name with `stringContaining`, so the module prefix is not pinned. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It matches the method name with `stringContaining`, so the module prefix is not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-1b"></a>
@@ -286,7 +274,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names a method containing `get_job_offer_status` and passes `{ appl, token }`; the reply is returned unchanged `lib/services/jobOffer.ts:158-164`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getJobOfferStatus calls FrappeAPI.get with token if provided`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It matches the method name with `stringContaining`. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It matches the method name with `stringContaining`. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-1c"></a>
@@ -297,7 +285,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: `FrappeAPI.get` is called with the method name only, no parameter object, and the list is returned `lib/services/jobOffer.ts:95-97`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getRejectionReasons calls FrappeAPI.get`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It matches the method name with `stringContaining`. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It matches the method name with `stringContaining`. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-2a"></a>
@@ -308,7 +296,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names a method containing `job_offer_update` and the body is the same object the caller passed, unaltered `lib/services/jobOffer.ts:149-156`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::updateJobOfferStatus calls FrappeAPI.post with token`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not try a signature or a rejection reason in the payload. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not try a signature or a rejection reason in the payload. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-2b"></a>
@@ -319,7 +307,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.recruitment.doctype.dpdp_act_settings.dpdp_act_settings.get_consent_form` in full and passes `{ appl, token }` `lib/services/jobOffer.ts:166-174`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getConsentForm calls FrappeAPI.get with correct arguments`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The token is required by the signature; a missing token is not tried. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The token is required by the signature; a missing token is not tried. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-2c"></a>
@@ -330,7 +318,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names `recruitment.dpdp_consent.submit_dpdp_consent` in full and the body is the payload as given `lib/services/jobOffer.ts:217-222`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::submitConsent calls FrappeAPI.post with correct arguments`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The service declares the return as `any`; the shape of a real reply is not pinned. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The service declares the return as `any`; the shape of a real reply is not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-2d"></a>
@@ -341,7 +329,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names a method containing `start_consent_session` and the body is `{ appl, token }`; the session is returned unchanged `lib/services/jobOffer.ts:183-195`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::startConsentSession posts to the external consent endpoint`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A `reused: true` reply is not tried. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A `reused: true` reply is not tried. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-2e"></a>
@@ -352,7 +340,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The body is exactly `{ appl }`, with no `token` key `lib/services/jobOffer.ts:187-190`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::startConsentSession omits the token when there isn't one`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. An empty-string token is not tried. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. An empty-string token is not tried. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-2f"></a>
@@ -363,7 +351,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names a method containing `get_consent_session_status` and passes `{ appl, token }`; the status is returned unchanged `lib/services/jobOffer.ts:203-215`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getConsentSessionStatus calls the status endpoint`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It matches the method name with `stringContaining`. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It matches the method name with `stringContaining`. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-3a"></a>
@@ -374,7 +362,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The string contains `download_job_offer_pdf`, the percent-encoded `appl` and `token=`, and no request is made `lib/services/jobOffer.ts:99-108`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getJobOfferPdfUrl returns the correct API URL with token if provided`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It asserts substrings, so the base prefix and the parameter order are not pinned. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It asserts substrings, so the base prefix and the parameter order are not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-3b"></a>
@@ -385,7 +373,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The string contains `download_job_offer_pdf` and the percent-encoded `appl` `lib/services/jobOffer.ts:99-107`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::getJobOfferPdfUrl returns the correct API URL`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that `token=` is absent. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that `token=` is absent. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-3c"></a>
@@ -396,7 +384,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first string is the full `/backend/api/method/recruitment.job_offer_utils.preview_culture_book?appl=…` URL with no token, the second appends `&token=` `lib/services/jobOffer.ts:110-117`
 - Test: characterization: `tests/spec/cand-07-job-offer.test.ts::builds the culture book preview URL on the same-origin proxy and appends the token only when one is given`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The server-side base URL branch is not exercised.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The server-side base URL branch is not exercised.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-4a"></a>
@@ -407,7 +395,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves false and `fetch` was not called `lib/services/jobOffer.ts:128-129`
 - Test: characterization: `tests/spec/cand-07-job-offer.test.ts::answers false for an empty application without a request at all`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A whitespace-only application is not tried.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A whitespace-only application is not tried.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-4b"></a>
@@ -418,7 +406,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves true, the request went to the preview URL with `credentials: "include"`, `body.cancel()` ran once and `json()` was never called `lib/services/jobOffer.ts:130-141`
 - Test: characterization: `tests/spec/cand-07-job-offer.test.ts::treats a non-JSON content type as a real PDF, cancels the body and never reads it`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A reply with no content-type header at all is not tried.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A reply with no content-type header at all is not tried.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-4c"></a>
@@ -429,7 +417,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves false, true, true: a missing `message.available` is not `false`, so it counts as available `lib/services/jobOffer.ts:142-143`
 - Test: characterization: `tests/spec/cand-07-job-offer.test.ts::reads a JSON reply and is false only when available is exactly false`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A body that is not JSON despite the header would throw and be caught; that path is CAND-07-A1.4D.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A body that is not JSON despite the header would throw and be caught; that path is CAND-07-A1.4D.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-4d"></a>
@@ -440,7 +428,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Both resolve false, neither rejects, and the refused reply's `body.cancel()` ran once `lib/services/jobOffer.ts:133-146`
 - Test: characterization: `tests/spec/cand-07-job-offer.test.ts::answers false and swallows the failure when the probe is refused or the network throws`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not check that nothing was logged.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not check that nothing was logged.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-5a"></a>
@@ -451,7 +439,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Both calls name `recruitment.job_offer_utils.download_job_offer_pdf` in full with `separate: "1"`; only the second carries `token` `lib/services/jobOffer.ts:224-230`
 - Test: characterization: `tests/spec/cand-07-job-offer.test.ts::asks download_job_offer_pdf for separate letters and passes the token through`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The base64 letter payload itself is not exercised.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The base64 letter payload itself is not exercised.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a1-6a"></a>
@@ -462,7 +450,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The promise rejects with that same error; the service catches nothing `lib/services/jobOffer.ts:87-93`
 - Test: mapped: `tests/lib/services/jobOffer.test.ts::throws error when API fails`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Only the summary method is tried; the others share the shape. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Only the summary method is tried; the others share the shape. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2"></a>
@@ -493,7 +481,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first entry of the query cache is keyed `["jobOfferSummary", appl, token]`, the first render fetched once, and both other renders stay in fetch status `idle` with no further service call `lib/hooks/useJobOffer.ts:5-12`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::keys the summary on application and token and makes no request for an empty application or a disabled hook`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert what the hook returns while the query is idle. The key is read as `findAll()[0]`, so the assertion depends on that entry being the only one the cache holds at that point rather than on a lookup by key.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert what the hook returns while the query is idle. The key is read as `findAll()[0]`, so the assertion depends on that entry being the only one the cache holds at that point rather than on a lookup by key.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-1b"></a>
@@ -504,7 +492,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first returns `{ pdfUrl, isLoading: false, error: null }` built from the service call; the second and the third both return `pdfUrl: null`, and the third makes no service call `lib/hooks/useJobOffer.ts:24-27`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::returns a culture book URL without any request and null once the application is empty or the hook is off`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It pins `useCultureBookPdf` only; the `useJobOfferPdf` twin has the same two-line body and its disabled case is CAND-07-A2.3C, but no case renders that twin with an empty application. See section 9, G2.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It pins `useCultureBookPdf` only; the `useJobOfferPdf` twin has the same two-line body and its disabled case is CAND-07-A2.3C, but no case renders that twin with an empty application. See section 9, G2.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-1c"></a>
@@ -515,7 +503,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The cache holds `["cultureBookAvailability", appl, token]` and `["jobOfferLetters", appl, token]`, and every observer reports a stale time of 300000 ms `lib/hooks/useJobOffer.ts:34-50`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::gives the availability probe and the letter list their own keys and five-minute stale times`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not watch a refetch happen after the stale time elapses.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not watch a refetch happen after the stale time elapses.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-2a"></a>
@@ -526,7 +514,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The mutation rejects with the service error, the service ran once, and it was called with the application and an undefined token `lib/hooks/useJobOffer.ts:116-122`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::never retries a failed start_consent_session`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A `reused: true` success is not tried here.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A `reused: true` success is not tried here.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-2b"></a>
@@ -537,7 +525,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: `CONSENT_STATUS_POLL_MS` is 3000; the observer reports stale time 0 and no background refetch; the refetch-interval function returns 3000 for the pending state and false for the consented one `lib/hooks/useJobOffer.ts:107,139-154`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::polls the consent status every three seconds while consent is missing and stops once it is given`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It reads the interval function rather than waiting three seconds for a real refetch.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It reads the interval function rather than waiting three seconds for a real refetch.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-2c"></a>
@@ -548,7 +536,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: After the pending answer the client's `invalidateQueries` has not been called at all; the consented answer calls it with `{ queryKey: ["dashboard"] }` `lib/hooks/useJobOffer.ts:140-146`
 - Test: characterization: `tests/spec/cand-07-job-offer-hooks.test.tsx::drops the dashboard cache as soon as the status says consent was given, and leaves it alone otherwise`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that the dashboard query actually refetched. The pending half is asserted as "no invalidation of any key", not just of `["dashboard"]`, so an unrelated invalidation on the same client would fail it; the two halves use different applications so each gets its own cache entry.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that the dashboard query actually refetched. The pending half is asserted as "no invalidation of any key", not just of `["dashboard"]`, so an unrelated invalidation on the same client would fail it; the two halves use different applications so each gets its own cache entry.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-3a"></a>
@@ -559,7 +547,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The query succeeds with that data and the service was called with the application and the token `lib/hooks/useJobOffer.ts:5-9`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useJobOfferSummary hook passes token to the service`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It reads no caching option. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It reads no caching option. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-3b"></a>
@@ -570,7 +558,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The query succeeds with that data and the service was called with the application and the token `lib/hooks/useJobOffer.ts:74-80`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useJobOfferStatus hook passes token to the service`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The one-minute stale time is not asserted. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The one-minute stale time is not asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-3c"></a>
@@ -581,7 +569,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: `pdfUrl` is null and `isLoading` is false `lib/hooks/useJobOffer.ts:19-22`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useJobOfferPdf returns null when disabled`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that the service was not called, and does not try an empty application (section 9, G2). Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that the service was not called, and does not try an empty application (section 9, G2). Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-3d"></a>
@@ -592,7 +580,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The query succeeds and holds that list `lib/hooks/useJobOffer.ts:83-89`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useRejectionReasons fetches data correctly`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Neither the key nor the one-hour stale time is asserted. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Neither the key nor the one-hour stale time is asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-3e"></a>
@@ -603,7 +591,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The query succeeds with that data and the service was called with both values `lib/hooks/useJobOffer.ts:91-98`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useConsentForm fetches data correctly`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The gate that needs both values is not exercised with one missing. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The gate that needs both values is not exercised with one missing. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-4a"></a>
@@ -614,7 +602,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: `setQueryData` wrote `{ status: "Accepted" }` at `["jobOfferStatus", appl, undefined]` and `invalidateQueries` was called with `{ queryKey: ["dashboard"] }` `lib/hooks/useJobOffer.ts:52-72`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useUpdateJobOfferStatus calls service and updates cache directly`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not try a token, so the third key element is only ever undefined. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not try a token, so the third key element is only ever undefined. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-4c"></a>
@@ -625,7 +613,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The deciding application's letters entry is gone, the other application's entry is still there, and `invalidateQueries` was called with `{ queryKey: ["jobOfferSummary", appl] }` `lib/hooks/useJobOffer.ts:64-69`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useUpdateJobOfferStatus drops the unsigned letters so the review re-renders them`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not render the review, so the signed letter itself is not shown. The single-letter offer is a direct PDF URL (`useJobOfferPdf`, no query), which this clause does not cover.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not render the review, so the signed letter itself is not shown. The single-letter offer is a direct PDF URL (`useJobOfferPdf`, no query), which this clause does not cover.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a2-4b"></a>
@@ -636,7 +624,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The result is the service reply and the service received the payload `lib/hooks/useJobOffer.ts:100-104`
 - Test: mapped: `tests/lib/hooks/useJobOffer.test.tsx::useSubmitConsent calls service method on mutateAsync`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that no cache was invalidated. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that no cache was invalidated. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a3"></a>
@@ -658,7 +646,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves true, `assign` was called with that URL, the session mutation was not called and `failed` stays false `lib/hooks/useExternalConsentHandoff.ts:33-35`
 - Test: characterization: `tests/spec/cand-07-consent-handoff.test.tsx::uses a pre-issued absolute link straight away and asks for no new session`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not try an `http:` link or one with a query string.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not try an `http:` link or one with a query string.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a3-1b"></a>
@@ -669,7 +657,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves true, the session was started with `{ appl, token }`, and `assign` was called exactly once, with the session's URL `lib/hooks/useExternalConsentHandoff.ts:35-54`
 - Test: characterization: `tests/spec/cand-07-consent-handoff.test.tsx::re-issues a link when the pre-issued one is relative or unusable, and leaves for the new one`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A null pre-issued URL takes the same branch and is not asserted separately here.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A null pre-issued URL takes the same branch and is not asserted separately here.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a3-1c"></a>
@@ -680,7 +668,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves true, the router was pushed to `/onboarding` with the encoded `appl` and `token` in the query, and `assign` was not called `lib/hooks/useExternalConsentHandoff.ts:40-51`
 - Test: characterization: `tests/spec/cand-07-consent-handoff.test.tsx::skips the portal for an already consented candidate and pushes the in-app onward route when the backend sends no usable redirect`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The onward path and the query builder themselves are SPEC-CAND-04.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The onward path and the query builder themselves are SPEC-CAND-04.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a3-1d"></a>
@@ -691,7 +679,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves true, `assign` was called with that URL and the router was not pushed `lib/hooks/useExternalConsentHandoff.ts:41-50`
 - Test: characterization: `tests/spec/cand-07-consent-handoff.test.tsx::leaves the site when an already consented candidate gets an absolute redirect from the backend`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. No allowlist is applied to the host; see section 8.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. No allowlist is applied to the host; see section 8.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a3-1e"></a>
@@ -702,7 +690,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Both resolve false, neither assigned nor pushed, and both hooks report `failed` true `lib/hooks/useExternalConsentHandoff.ts:54-60`
 - Test: characterization: `tests/spec/cand-07-consent-handoff.test.tsx::reports failure without navigating when the session call throws or hands back no usable link`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that the caught error was not logged.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that the caught error was not logged.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4"></a>
@@ -732,7 +720,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first URL is the `get_my_proposal` method with `?proposal=…`, sent as a GET with `credentials: "include"` and an `Accept: application/json` header; the second is the `get_proposal` method with `?t=…` `lib/services/ctc-proposal.ts:11-17,37-41`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::reads the session proposal by name and the emailed proposal by token, on different endpoints`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The server-side base URL branch is not exercised.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The server-side base URL branch is not exercised.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-1b"></a>
@@ -743,7 +731,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first posts to `respond_my_proposal` with the JSON content type and a body of `{ proposal, …payload }`; the second posts to `respond` with `{ t, …payload }`; the resolved value is the body's `message` `lib/services/ctc-proposal.ts:25,43-48`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::posts the response with the identifying field merged into the payload, and returns only the message`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A payload key that collides with `proposal` or `t` is not tried.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A payload key that collides with `proposal` or `t` is not tried.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-1c"></a>
@@ -754,7 +742,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first rejects with the server's own sentence; the second rejects with `Something went wrong. Please try again.` because the unreadable body leaves the parser nothing `lib/services/ctc-proposal.ts:18-24`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::raises the backend's own text on an error, and its own fallback for a body it cannot read`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The message parser itself is SPEC-CAND-02 (`lib/frappe-error.ts`).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The message parser itself is SPEC-CAND-02 (`lib/frappe-error.ts`).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-1d"></a>
@@ -765,7 +753,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Each returns the token, then the record name, then `""` `lib/services/ctc-proposal.ts:35`, `lib/services/direct-applicant-form.ts:47`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::prefers the token over the proposal name as the cache key and is empty for neither`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The empty-object case is only reachable through a cast; the types forbid it.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The empty-object case is only reachable through a cast; the types forbid it.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-2a"></a>
@@ -776,7 +764,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first URL is `search_my_link?request=…&fieldname=…&txt=…&child_fieldname=…`; the second is `search_link?t=…&fieldname=…&txt=…` with no column; the options list is returned `lib/services/direct-applicant-form.ts:55-62`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::sends the search text and the child column as query parameters and drops the column when absent`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A search text needing percent encoding is not tried.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A search text needing percent encoding is not tried.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-2b"></a>
@@ -787,7 +775,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The returned object is the body's `message`, the URL contains `direct_applicant_portal.get_my_form?request=…` and the request carries `credentials: "include"` `lib/services/direct-applicant-form.ts:16-20,50-53`
 - Test: mapped: `tests/lib/services/direct-applicant-form.test.ts::getForm asks for the request by name with the session cookie`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It asserts a URL substring, so the base prefix is not pinned. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It asserts a URL substring, so the base prefix is not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-2c"></a>
@@ -798,7 +786,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The URL contains `submit_my_form` and the parsed body holds `request` plus a `data` field that is itself the answers encoded as a JSON string `lib/services/direct-applicant-form.ts:74-79`
 - Test: mapped: `tests/lib/services/direct-applicant-form.test.ts::submit posts the data as a JSON string`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert the JSON content-type header. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert the JSON content-type header. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-2d"></a>
@@ -809,7 +797,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The result is the `message` object, and the sent `FormData` holds `request`, `fieldname` and `child_fieldname` `lib/services/direct-applicant-form.ts:64-71`
 - Test: mapped: `tests/lib/services/direct-applicant-form.test.ts::uploadFile sends multipart with the table column when given`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that the `file` entry is the File, nor that no content type was set by hand. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that the `file` entry is the File, nor that no content type was set by hand. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-2e"></a>
@@ -820,7 +808,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first URL contains `direct_applicant_portal.get_form?t=…`; the second contains `direct_applicant_portal.submit_form` and the body is `{ t, data }` `lib/services/direct-applicant-form.ts:41-44,50-79`
 - Test: mapped: `tests/lib/services/direct-applicant-form.test.ts::the emailed link uses the token endpoints, no session`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert that no `request` parameter is sent. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert that no `request` parameter is sent. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-2f"></a>
@@ -831,7 +819,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The promise rejects with the server's own sentence, not with a status text `lib/services/direct-applicant-form.ts:27-29`
 - Test: mapped: `tests/lib/services/direct-applicant-form.test.ts::throws the server's own message`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The fallback path for an unreadable body is covered by CAND-07-A4.1C on the sibling service. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The fallback path for an unreadable body is covered by CAND-07-A4.1C on the sibling service. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-3a"></a>
@@ -842,7 +830,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The cache holds `["ctc-proposal", token]` and `["direct-applicant-form", request]`; the third render is idle and issues no further service call `lib/hooks/useCtcProposal.ts:5-14`, `lib/hooks/useDirectApplicantForm.ts:4-13`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::keys the CTC proposal and the direct applicant form on whichever access value was given, and stays idle when neither is`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. `retry: false` and `refetchOnWindowFocus: false` are not asserted.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. `retry: false` and `refetchOnWindowFocus: false` are not asserted.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-3b"></a>
@@ -853,7 +841,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: `invalidateQueries` was called with `{ queryKey: ["ctc-proposal", proposal] }` and with `{ queryKey: ["action-center"] }` `lib/hooks/useCtcProposal.ts:22-26`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::waits for both the proposal and the action centre caches to be invalidated before a CTC response settles`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not prove the mutation stayed pending until both promises settled.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not prove the mutation stayed pending until both promises settled.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a4-3c"></a>
@@ -864,7 +852,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The service received the access object and the answers; `invalidateQueries` was called with `{ queryKey: ["direct-applicant-form", token] }` and with `{ queryKey: ["action-center"] }` `lib/hooks/useDirectApplicantForm.ts:18-25`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::invalidates the same two caches after a direct applicant form submission`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not prove the mutation stayed pending until both promises settled.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not prove the mutation stayed pending until both promises settled.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5"></a>
@@ -891,7 +879,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Both resolve `{ filled: false, filled_at: null, rejected_fields: [] }`; the first made no call, the second called `recruitment.api.channels.pre_offer.get_form_state` with `{ job_applicant }` `lib/services/pre-offer.ts:34-39`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::reports an unfilled form without a request when no applicant is named, and falls back to the same shape for an empty reply`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A filled reply is not asserted here.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A filled reply is not asserted here.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-1b"></a>
@@ -902,7 +890,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first rejects with `Failed to fetch pre-offer form: Response is not a valid list of fields`; the second rejects with `Job applicant is required` and `FrappeAPI.post` was not called `lib/services/pre-offer.ts:23-25,42-43`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::refuses a form reply that is not a list, and refuses to submit without an applicant`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A null reply takes the same first branch and is not asserted separately.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A null reply takes the same first branch and is not asserted separately.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-1c"></a>
@@ -913,7 +901,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first yields `read_only: 1`, `hidden: 1`, a name from `reference_name`, a label from `display_name`, `reqd: 0` and an empty value; the second keeps both explicit zeroes and labels itself with its own field name `lib/services/pre-offer.ts:51-72`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::derives read_only and hidden from editability and visibility only when the explicit flags are absent`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Nested child fields are not recursed here.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Nested child fields are not recursed here.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-1d"></a>
@@ -924,7 +912,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The form status is the status field's value; the tabs are the named section and `Basic Details`, each holding only its own field, and the status field appears in neither `lib/services/pre-offer.ts:76-119`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::takes the form status from a status field, keeps it out of the rendered fields and groups the rest by section`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The `default` fallback and a form with no status field are not tried (section 10).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The `default` fallback and a form with no status field are not tried (section 10).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-2a"></a>
@@ -935,7 +923,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first is in fetch status `idle` and made no service call; the second succeeds and the cache holds `["pre-offer-form-state", applicant]` `lib/hooks/usePreOfferForm.ts:17-23`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::holds the form-state query back until an applicant is named and keys it on that applicant`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The ungated `usePreOfferForm` twin is not rendered here (section 5).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The ungated `usePreOfferForm` twin is not rendered here (section 5).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-2b"></a>
@@ -946,7 +934,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The service received the applicant and the answers; `invalidateQueries` was called with `{ queryKey: ["pre-offer-form", { userEmail: applicant }] }` and with `{ queryKey: ["pre-offer-form-state", applicant] }` `lib/hooks/usePreOfferForm.ts:29-36`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::invalidates the form and the form-state caches, using the object-shaped form key, after a pre-offer submission`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not prove a mounted form query actually refetched; the object key is discussed in section 9, G6.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not prove a mounted form query actually refetched; the object key is discussed in section 9, G6.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-3a"></a>
@@ -957,7 +945,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.api.channels.pre_offer.get_application_fields` with `{ job_applicant }`; the result carries that e-mail as `applicantId`, one tab named after the section and the field under its `reference_name` `lib/services/pre-offer.ts:11-27,76-119`
 - Test: mapped: `tests/lib/services/pre-offer.test.ts::calls FrappeAPI.get with correct arguments and transforms data`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The form status defaults to `Sent` and is not asserted. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The form status defaults to `Sent` and is not asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-3b"></a>
@@ -968,7 +956,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call passes `{}` and the result's `applicantId` is the empty string `lib/services/pre-offer.ts:12-16`
 - Test: mapped: `tests/lib/services/pre-offer.test.ts::calls FrappeAPI.get without job_applicant param if email is not provided`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not try an undefined argument. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not try an undefined argument. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-3c"></a>
@@ -979,7 +967,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The mapped field holds its child rows under `child_fields`, each one transformed by the same rules `lib/services/pre-offer.ts:53,67`
 - Test: mapped: `tests/lib/services/pre-offer.test.ts::maps table_fields into child_fields for table fields`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A field carrying both `child_fields` and `table_fields` is not tried. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A field carrying both `child_fields` and `table_fields` is not tried. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a5-3d"></a>
@@ -990,7 +978,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names `recruitment.api.channels.pre_offer.submit_application` with `job_applicant` and a `data` field that is the answers encoded as a JSON string `lib/services/pre-offer.ts:44-47`
 - Test: mapped: `tests/lib/services/pre-offer.test.ts::calls FrappeAPI.post with correct arguments`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The empty-applicant guard is CAND-07-A5.1B. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The empty-applicant guard is CAND-07-A5.1B. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a6"></a>
@@ -1011,7 +999,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first post names `recruitment.api.candidate_auth.update_me` with `{ data: { … } }`; the second names `recruitment.api.candidate_auth.change_password` with the three fields at the top level `lib/services/profileService.ts:16-38`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::wraps the profile update in a data object but posts the password change flat`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The avatar field of the update type is not exercised.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The avatar field of the update type is not exercised.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a6-1b"></a>
@@ -1022,7 +1010,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Both reject with the backend error and `console.error` ran twice `lib/services/profileService.ts:25-28,38-41`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::logs and re-raises a failed profile update instead of swallowing it`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert the exact log text.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert the exact log text.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a6-2a"></a>
@@ -1033,7 +1021,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The get names `recruitment.api.candidate_portal_survey.get_post_login_route` with no second argument; the post names `.submit_survey` and the body is the payload as given `lib/services/survey.ts:4-16`
 - Test: characterization: `tests/spec/cand-07-forms-services.test.ts::reads the post-login route with no parameters and posts the survey answers as given`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The login page's use of the route is SPEC-CAND-03.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The login page's use of the route is SPEC-CAND-03.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a6-3a"></a>
@@ -1044,7 +1032,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: `refreshProfile` ran exactly once after the update and not again after the password change `lib/hooks/useUpdateProfile.ts:11-13`, `lib/hooks/useChangePassword.ts:5-12`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::refreshes the signed-in profile after an update, but the password change touches no session state`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The error branches of both hooks only log and are not asserted here.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The error branches of both hooks only log and are not asserted here.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a7"></a>
@@ -1066,7 +1054,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The service ran once and the `["home-content"]` observer reports a stale time of 3600000 ms `lib/hooks/useHomeContent.ts:4-10`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::caches the guest home content for an hour under one key and never retries a failure`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The QueryClient in the test also sets `retry: false`, so the hook's own setting is confirmed only by the single call under a client whose default matches.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The QueryClient in the test also sets `retry: false`, so the hook's own setting is confirmed only by the single call under a client whose default matches.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a7-1b"></a>
@@ -1077,7 +1065,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The `["post-login-route"]` observer reports a stale time of 600000 ms, and after the mutation the cache still holds exactly one query `lib/hooks/useSurvey.ts:5-16`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::caches the post-login route for ten minutes and leaves the survey submission un-cached`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert what the mutation returned.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert what the mutation returned.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a7-1c"></a>
@@ -1088,7 +1076,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.api.candidate_home.get_home_content` with no second argument and the object is returned unchanged `lib/services/home.ts:4-9`
 - Test: mapped: `tests/lib/services/home.test.ts::gets guest home content through the Frappe API`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. On the deployment branch the hook that calls this is flag-gated (header). Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. On the deployment branch the hook that calls this is flag-gated (header). Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a7-2a"></a>
@@ -1099,7 +1087,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The request was `/api/public/branding` with `{ cache: "no-store" }`, the data is `{}` — a refusal is not an error — and the observer reports a stale time of 600000 ms `lib/hooks/usePublicBranding.ts:4-21`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::reads public branding from the server route with no store and treats a refusal as empty branding`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A successful reply whose body has no `branding` key takes the same fallback and is not asserted separately.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A successful reply whose body has no `branding` key takes the same fallback and is not asserted separately.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a7-2b"></a>
@@ -1110,7 +1098,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first holds the openings array and asked for `/api/public/openings`; the second errors with the message `Could not load open jobs` `lib/hooks/usePublicOpenings.ts:4-17`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::unwraps the openings array from the public route and raises a fixed message when the route refuses`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The five-minute stale time is not asserted; the route handler itself is SPEC-CAND-02.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The five-minute stale time is not asserted; the route handler itself is SPEC-CAND-02.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a8"></a>
@@ -1130,7 +1118,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first value is returned at once; neither change lands while a newer change restarts the timer; after the full 300 ms since the last change the newest value is returned `lib/hooks/useDebounce.ts:3-16`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::returns the first value at once and the newest value only after the delay has passed without a change`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A changing `delay` is not tried (section 10).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A changing `delay` is not tried (section 10).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a8-2a"></a>
@@ -1141,7 +1129,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: Its keys, sorted, are the six joining-date field names and every value is `true` `lib/hooks/useNonWorkingDays.ts:17-24`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::names the joining-date fields the non-working-day rule covers`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Which component consults this map is out of scope here.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Which component consults this map is out of scope here.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a8-2b"></a>
@@ -1152,7 +1140,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first render resolves both dates from `recruitment.api.joining_day.get_my_non_working_days` with credentials and an Accept header; the second gets the same dates without a second request; the disabled one returns an empty list and adds no request `lib/hooks/useNonWorkingDays.ts:26-74`
 - Test: characterization: `tests/spec/cand-07-hooks.test.tsx::asks the candidate-scoped joining-day endpoint once for the whole module and shares that answer with every later caller`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The module-level promise cache makes the failure and non-OK branches unreachable after a success, so they are untested (section 10).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The module-level promise cache makes the failure and non-OK branches unreachable after a success, so they are untested (section 10).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9"></a>
@@ -1189,7 +1177,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: It resolves `{ fields: [] }` and `console.error` was called with the prefix `API ERROR:` and the error `lib/services/jobOpeningService.ts:134-137`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::swallows a failed field lookup, logs it and hands back an empty field list`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The logged value includes the backend error object; see section 8.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The logged value includes the backend error object; see section 8.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-1b"></a>
@@ -1200,7 +1188,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first names the careers `get_application_fields` with `{ opening }` only; the second names the campus method with `{ opening, email, campus_invite }` `lib/services/jobOpeningService.ts:105-115`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::sends the campus e-mail and invite only on the campus endpoint and leaves them off the careers one`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. On the deployment branch the careers endpoint differs (header).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. On the deployment branch the careers endpoint differs (header).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-1c"></a>
@@ -1211,7 +1199,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first posts to `recruitment.api.channels.campus.submit_invite_application` with the four renamed fields; the second posts the whole payload — campus flag included — to `recruitment.api.channels.careers.submit_application` `lib/services/jobOpeningService.ts:79-99`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::uses the campus submit endpoint only when the payload carries both the campus flag and the invite`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. On the deployment branch the careers submission has a different body and return shape (header).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. On the deployment branch the careers submission has a different body and return shape (header).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-1d"></a>
@@ -1222,7 +1210,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first passes `{ page: "2", limit: "25" }` only; the second adds `search_term` and `email` `lib/services/jobOpeningService.ts:10-30`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::stringifies the page and limit of the opening list and leaves out an empty search term or e-mail`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. On the deployment branch this method calls a different endpoint with different parameter names (header).
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. On the deployment branch this method calls a different endpoint with different parameter names (header).
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-2a"></a>
@@ -1244,7 +1232,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.api.channels.careers.list_openings` with `{ page: "1", limit: "10" }` and the reply is returned `lib/services/jobOpeningService.ts:10-30`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::getJobOpening calls FrappeAPI.get`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The endpoint differs on the deployment branch (header). Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The endpoint differs on the deployment branch (header). Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3b"></a>
@@ -1255,7 +1243,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The parameters are `{ page, limit, search_term }` `lib/services/jobOpeningService.ts:17-19`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::getJobOpening calls FrappeAPI.get with search_term parameter`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The parameter is renamed on the deployment branch (header). Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The parameter is renamed on the deployment branch (header). Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3c"></a>
@@ -1266,7 +1254,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.api.channels.campus.get_invite_openings` with `{ campus_invite, email }` and the reply is returned `lib/services/jobOpeningService.ts:33-46`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::getCampusInviteOpenings calls FrappeAPI.get with campus_invite`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. A call without an e-mail is not tried. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. A call without an e-mail is not tried. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3d"></a>
@@ -1277,7 +1265,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names `recruitment.api.channels.careers.submit_application` and the body is the payload as given `lib/services/jobOpeningService.ts:92-96`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::submitApplication calls FrappeAPI.post with submit_application`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The body and the return shape differ on the deployment branch (header). Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The body and the return shape differ on the deployment branch (header). Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3e"></a>
@@ -1288,7 +1276,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names `recruitment.api.channels.campus.submit_invite_application` with `campus_invite`, `job_opening`, `email` and `form_data` `lib/services/jobOpeningService.ts:77-90`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::submitApplication calls submit_invite_application when isCampus is true`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The flag-without-invite branch is CAND-07-A9.1C. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The flag-without-invite branch is CAND-07-A9.1C. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3f"></a>
@@ -1299,7 +1287,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names a method containing `delete_draft` with `{ job_applicant_email, job_opening }` `lib/services/jobOpeningService.ts:63-74`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::deleteDraftJobApplicant calls FrappeAPI.post`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The sibling `getAllDrafts` is exercised only through its hook. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The sibling `getAllDrafts` is exercised only through its hook. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-3g"></a>
@@ -1310,7 +1298,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first result renames `reference_name` to `fieldname`, `display_name` to `label` and `section` to `tab_label`, copies `reqd` into both `reqd` and `is_mandatory`, sets the constant `section_label` of `Details`, and carries no `ctq`, `visibility` or `editability` key; the campus call switches the endpoint; the null reply yields `{ fields: [] }` `lib/services/jobOpeningService.ts:114-137`
 - Test: mapped: `tests/lib/services/jobOpeningService.test.ts::getJobApplicationForm returns data or fallback`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The error path is CAND-07-A9.1A. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The error path is CAND-07-A9.1A. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-4a"></a>
@@ -1321,7 +1309,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.api.action_center.get_action_center_items` in full with `{ candidate_email }` and the reply is returned `lib/services/action-center.ts:4-9`
 - Test: mapped: `tests/lib/services/action-center.test.ts::getActionCenterData calls FrappeAPI.get with correct arguments`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The item shape is not pinned. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The item shape is not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-4b"></a>
@@ -1343,7 +1331,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The call names `recruitment.api.channels.careers.get_saved_job_openings` in full with `{ candidate_email }` and the reply is returned `lib/services/savedJobsService.ts:4-11`
 - Test: mapped: `tests/lib/services/savedJobsService.test.ts::getSavedJobs calls FrappeAPI.get`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. An empty e-mail is not tried; the service has no guard. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. An empty e-mail is not tried; the service has no guard. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-5b"></a>
@@ -1354,7 +1342,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The post names `recruitment.api.channels.careers.toggle_saved_job_opening` in full with `{ candidate_email, job_opening }` and the reply is returned `lib/services/savedJobsService.ts:13-21`
 - Test: mapped: `tests/lib/services/savedJobsService.test.ts::toggleSavedJob calls FrappeAPI.post`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Whether the backend saved or unsaved is decided server-side and not pinned. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Whether the backend saved or unsaved is decided server-side and not pinned. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a9-6a"></a>
@@ -1430,7 +1418,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first is in fetch status `idle` with no call; the cache then holds `["job-opening", page, limit, searchTerm, email, undefined, null]` `lib/hooks/useJobOpening.ts:26,49`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::stays idle only when enabled is explicitly false and keys the list on every list parameter`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not render the hook with `enabled` undefined to show the default.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not render the hook with `enabled` undefined to show the default.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-1b"></a>
@@ -1441,7 +1429,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The data is an empty openings list with pagination `{ total: 0, page: 1, limit: 10, total_pages: 1, has_more: false }` — the requested page and limit are discarded — and the call went to the campus endpoint `lib/hooks/useJobOpening.ts:28-46`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::builds a single-page result from a flat campus reply and falls back to a limit of ten when the invite lists nothing`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The limit fallback is discussed in section 9, G4.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The limit fallback is discussed in section 9, G4.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-2a"></a>
@@ -1452,7 +1440,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first is idle with no call; the second errors after exactly one call and the cache holds `["saved-jobs", email]` `lib/hooks/useSavedJobs.ts:4-10`
 - Test: characterization: `tests/spec/cand-07-job-opening.test.tsx::holds the saved-jobs query back until an e-mail is known and never retries the lookup`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The QueryClient in the test also sets `retry: false`.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The QueryClient in the test also sets `retry: false`.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-2b"></a>
@@ -1463,7 +1451,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The query succeeds with that list and the service was called with the e-mail `lib/hooks/useSavedJobs.ts:4-10`
 - Test: mapped: `tests/lib/hooks/useSavedJobs.test.tsx::useGetSavedJobs queries and returns saved jobs list`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The gate and `retry: false` are CAND-07-A10.2A. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The gate and `retry: false` are CAND-07-A10.2A. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-2c"></a>
@@ -1474,7 +1462,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The service was called with both values and `invalidateQueries` was called with `{ queryKey: ["saved-jobs", email] }` `lib/hooks/useSavedJobs.ts:13-22`
 - Test: mapped: `tests/lib/hooks/useSavedJobs.test.tsx::useToggleSavedJob mutation triggers API call and invalidates query`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert the second invalidation of `["job-opening"]`. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert the second invalidation of `["job-opening"]`. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-3a"></a>
@@ -1485,7 +1473,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The data holds the opening with `name` equal to its `job_opening`, empty columns and filters, and pagination of one row; the service was called with the invite and the e-mail `lib/hooks/useJobOpening.ts:28-46`
 - Test: mapped: `tests/lib/hooks/useJobOpening.test.tsx::useJobOpening fetches campus invite openings correctly and maps job_opening to name`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The empty-invite fallback of the limit is CAND-07-A10.1B. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The empty-invite fallback of the limit is CAND-07-A10.1B. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-3b"></a>
@@ -1496,7 +1484,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The mutation succeeds and the service's first argument is that payload `lib/hooks/useJobOpening.ts:53-61`
 - Test: mapped: `tests/lib/hooks/useJobOpening.test.tsx::useCreateJobApplicant calls service on mutate`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. The `["job-opening"]` invalidation is not asserted. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. The `["job-opening"]` invalidation is not asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-3c"></a>
@@ -1507,7 +1495,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The query succeeds and holds that list `lib/hooks/useJobOpening.ts:64-71`
 - Test: mapped: `tests/lib/hooks/useJobOpening.test.tsx::useGetAllDrafts fetches all drafts`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Neither the key, the e-mail gate nor `retry: false` is asserted. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Neither the key, the e-mail gate nor `retry: false` is asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-3d"></a>
@@ -1518,7 +1506,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The service was called with the job opening, `true`, and two undefined values — the hook's `form_name` argument is not forwarded `lib/hooks/useJobOpening.ts:81-89`
 - Test: mapped: `tests/lib/hooks/useJobOpening.test.tsx::useJobApplicationForm fetches form correctly with isCampus = true`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. `form_name` only reaches the query key; see section 9, G5. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. `form_name` only reaches the query key; see section 9, G5. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-3e"></a>
@@ -1529,7 +1517,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The mutation ends in error and `console.error` was called `lib/hooks/useJobOpening.ts:60`
 - Test: mapped: `tests/lib/hooks/useJobOpening.test.tsx::useCreateJobApplicant onError is called on failure`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. It does not assert the log text, nor that no cache was touched. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. It does not assert the log text, nor that no cache was touched. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-3f"></a>
@@ -1540,7 +1528,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The first succeeds and `console.log` was called; the second errors and `console.error` was called `lib/hooks/useJobOpening.ts:73-78`
 - Test: mapped: `tests/lib/hooks/useJobOpening.test.tsx::useDeleteDraftJobApplicant callbacks work`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. No cache is invalidated by this hook and that is not asserted. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. No cache is invalidated by this hook and that is not asserted. Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a10-6a"></a>
@@ -1592,69 +1580,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 
 | Case | What the assertions check | Test |
 |---|---|---|
-| [CAND-07-A11.1A](07-services-and-hooks.md#cand-07-a11-1a) | A request carries a token Authorization header and the endpoint is appended to the configured URL. | [`sends authenticated request with token header`](../../../tests/lib/services/frappe-env.test.ts) |
-| [CAND-07-A11.1B](07-services-and-hooks.md#cand-07-a11-1b) | An unauthorised status raises FrappeAuthError. | [`throws FrappeAuthError on 401`](../../../tests/lib/services/frappe-env.test.ts) |
-| [CAND-07-A11.1C](07-services-and-hooks.md#cand-07-a11-1c) | A second read inside the cache window makes no further database call. | [`caches config for 5 minutes (no second DB call)`](../../../tests/lib/services/frappe-env.test.ts) |
-| [CAND-07-A11.2A](07-services-and-hooks.md#cand-07-a11-2a) | syncAll returns the three results and a summary of their counts. | [`syncAll runs all syncs and returns summary`](../../../tests/lib/services/sync.test.ts) |
-| [CAND-07-A11.3A](07-services-and-hooks.md#cand-07-a11-3a) | The URL carries the client id, the encoded redirect URI and the caller's state. | [`generateAuthUrl returns correct URL`](../../../tests/lib/services/sso.test.ts) |
 | [CAND-07-A11.4A](07-services-and-hooks.md#cand-07-a11-4a) | A send that returns false is counted as failed and the next message is still attempted. | [`sendBulkEmails handles failures`](../../../tests/lib/services/email.test.ts) |
-| [CAND-07-A11.5A](07-services-and-hooks.md#cand-07-a11-5a) | An unrecognised domain makes the detector ask the Frappe Employee lookup. | [`falls back to Frappe when domain is not recognized`](../../../tests/lib/services/employee-detection.test.ts) |
-| [CAND-07-A11.6A](07-services-and-hooks.md#cand-07-a11-6a) | The error message lists exactly which required steps hold no data. | [`error message includes specific missing step names`](../../../tests/lib/services/onboarding.test.ts) |
-
-<a id="cand-07-a11-1a"></a>
-#### CAND-07-A11.1A: The legacy client authenticates with an API token
-
-- Precondition: `fetch` is replaced; a client is built with an API key and secret.
-- Action: Call `request` for a resource path containing a space.
-- Expected result: One request is made, its URL encodes the space as `%20`, the `Authorization` header is the word `token` followed by the API key and secret joined by a colon, and the parsed body is returned `lib/services/frappe-env.ts:34-45,78-114`
-- Test: mapped: `tests/lib/services/frappe-env.test.ts::sends authenticated request with token header`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module: no live file imports it (section 9, G1). The username and password login branch is not exercised. Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
-
-<a id="cand-07-a11-1b"></a>
-#### CAND-07-A11.1B: A 401 is an auth error, not an API error
-
-- Precondition: `fetch` answers a 401.
-- Action: Call `request`.
-- Expected result: The promise rejects with a `FrappeAuthError` `lib/services/frappe-env.ts:100-102`
-- Test: mapped: `tests/lib/services/frappe-env.test.ts::throws FrappeAuthError on 401`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). The 403 twin and the `FrappeApiError` branch are unmapped (section 10). Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
-
-<a id="cand-07-a11-1c"></a>
-#### CAND-07-A11.1C: The environment config is cached
-
-- Precondition: The Supabase client is mocked to return one active environment row.
-- Action: Call `getActiveConfig` twice in a row.
-- Expected result: Both return the same configuration and the Supabase table was queried exactly once `lib/services/frappe-env.ts:254-282`
-- Test: mapped: `tests/lib/services/frappe-env.test.ts::caches config for 5 minutes (no second DB call)`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). It does not advance time past the five-minute window. Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
-
-<a id="cand-07-a11-2a"></a>
-#### CAND-07-A11.2A: The legacy sync adds its three runs into one summary
-
-- Precondition: The Supabase client and a Frappe client are mocked; every fetch answers an empty data array.
-- Action: Call `syncAll` with a batch size.
-- Expected result: The result carries `jobs`, `applications`, `companies` and a `summary` whose `total_created` is 0 `lib/services/sync.ts:546-574`
-- Test: mapped: `tests/lib/services/sync.test.ts::syncAll runs all syncs and returns summary`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). The per-entity sync branches are unmapped (section 10). Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
-
-<a id="cand-07-a11-3a"></a>
-#### CAND-07-A11.3A: The legacy SSO authorise URL
-
-- Precondition: A provider is built with a synthetic URL, client id and secret.
-- Action: Call `generateAuthUrl` with a state and a redirect URI.
-- Expected result: The string contains `client_id=`, `state=` and the percent-encoded `redirect_uri=` `lib/services/sso.ts:31-40`
-- Test: mapped: `tests/lib/services/sso.test.ts::generateAuthUrl returns correct URL`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). The scope and `response_type` are not asserted. Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
 
 <a id="cand-07-a11-4a"></a>
 #### CAND-07-A11.4A: Bulk mail counts a refused send as failed and keeps going
@@ -1664,29 +1590,7 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Expected result: The result is one sent and one failed. The rejection never leaves `sendEmail`, which catches it and returns false (`lib/services/email.ts:141-148`), so the loop takes its `success === false` branch rather than its own `catch`; it then goes on to the `newsletter` message, which is counted as sent without any transport call `lib/services/email.ts:225-243`
 - Test: mapped: `tests/lib/services/email.test.ts::sendBulkEmails handles failures`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). The delay branch is not exercised because the delay is zero, and the loop's own `catch` — which needs a send that throws rather than one that returns false — is reached by no test (section 10). The `newsletter` branch it counts as sent sends nothing at all (`lib/services/email.ts:233-236`). Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
-
-<a id="cand-07-a11-5a"></a>
-#### CAND-07-A11.5A: Employee detection falls back to Frappe
-
-- Precondition: The Supabase domain lookup answers nothing; the Frappe client reports an employee.
-- Action: Call `detectInternal` with an e-mail.
-- Expected result: The result is internal with the method `frappe_lookup`, so the domain check ran first and the Frappe check second `lib/services/employee-detection.ts:50-59`
-- Test: mapped: `tests/lib/services/employee-detection.test.ts::falls back to Frappe when domain is not recognized`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). It does not assert that the profile row was written. Mapped test: only the `Spec:` comment was added.
-- Evidence: UNVERIFIED
-
-<a id="cand-07-a11-6a"></a>
-#### CAND-07-A11.6A: Review submission names the missing steps
-
-- Precondition: The Supabase lookup answers a record with only some of the seven required steps filled.
-- Action: Call `submitForReview`.
-- Expected result: It rejects with `Missing required steps:` followed by the names of the steps with no data `lib/services/onboarding.ts:49-67`
-- Test: mapped: `tests/lib/services/onboarding.test.ts::error message includes specific missing step names`
-- Environment: no-site: vitest, jsdom; backend stubbed; no database
-- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP, Frappe or Supabase backend. Legacy module (section 9, G1). This is not the live onboarding flow, which is SPEC-CAND-05. Mapped test: only the `Spec:` comment was added.
+- Known gaps: `fetch`, `FrappeAPI`, the router or the service module is mocked; no real HTTP or Frappe backend. Legacy module (section 9, G1). The delay branch is not exercised because the delay is zero, and the loop's own `catch` — which needs a send that throws rather than one that returns false — is reached by no test (section 10). The `newsletter` branch it counts as sent sends nothing at all (`lib/services/email.ts:233-236`). Mapped test: only the `Spec:` comment was added.
 - Evidence: UNVERIFIED
 
 <a id="cand-07-a12"></a>

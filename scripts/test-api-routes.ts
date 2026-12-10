@@ -33,8 +33,7 @@ function extractRouteInfo(filePath: string): RouteInfo {
   // Check for authentication
   const hasAuthentication = content.includes('getUserFromRequest') ||
                           content.includes('withAuth') ||
-                          content.includes('Authorization') ||
-                          content.includes('supabase-access-token')
+                          content.includes('Authorization')
 
   // Check for validation
   const hasValidation = content.includes('schema.parse') ||

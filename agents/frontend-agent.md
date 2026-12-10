@@ -1,6 +1,8 @@
 # Frontend Agent Specification
 ## Job Candidate Portal - Frontend Development Agent
 
+> **Note:** This is an early design document. The portal does not use Supabase: candidate accounts, sessions and data live in Frappe, and the Supabase client was removed (PWHR-1515). Read every Supabase reference below as historical. The current behaviour is specified in `docs/spec/`.
+
 ### Agent Overview
 The Frontend Agent is responsible for developing and maintaining the user interface of the Job Candidate Portal using Next.js 15, React 19, and Tailwind CSS 4. This agent focuses on creating responsive, accessible, and performant user interfaces that provide an excellent user experience for job seekers and administrators.
 

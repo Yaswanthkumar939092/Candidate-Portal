@@ -1,6 +1,8 @@
 # Backend Agent Specification
 ## Job Candidate Portal - Backend Development Agent
 
+> **Note:** This is an early design document. The portal does not use Supabase: candidate accounts, sessions and data live in Frappe, and the Supabase client was removed (PWHR-1515). Read every Supabase reference below as historical. The current behaviour is specified in `docs/spec/`.
+
 ### Agent Overview
 The Backend Agent is responsible for developing and maintaining the server-side logic, API endpoints, and data management for the Job Candidate Portal. This agent focuses on creating a robust, scalable backend that integrates Supabase for user management and Frappe ERPNext for job data, ensuring data consistency, security, and performance.
 

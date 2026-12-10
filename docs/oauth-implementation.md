@@ -1,5 +1,7 @@
 # OAuth Authentication Implementation
 
+> **Status:** not wired. This describes an earlier design built on Supabase Auth, which the portal no longer uses. Candidate sign-in goes through Frappe, and `isOAuthProviderEnabled` returns `false` for every provider (`lib/auth.ts`), so no OAuth button is shown. Linking Google or LinkedIn needs a Frappe-side OAuth flow first.
+
 This document describes the OAuth authentication implementation for Google and LinkedIn in the candidate portal.
 
 ## Overview
@@ -74,24 +76,6 @@ New authentication functions added to `/lib/auth.ts`:
 5. Request access to "Sign In with LinkedIn" product
 6. Copy Client ID and Client Secret to environment variables
 
-### 6. Supabase Configuration
-
-The OAuth providers need to be configured in Supabase:
-
-1. Go to Supabase project dashboard
-2. Navigate to Authentication > Providers
-3. Enable Google and/or LinkedIn providers
-4. Configure with your OAuth credentials
-5. Set redirect URLs to match your application
-
-### 6. Database Schema Updates
-
-Added `provider` field to profiles table to track authentication method:
-
-```sql
-ALTER TABLE profiles ADD COLUMN provider TEXT;
-```
-
 ### 7. Navigation Integration
 
 Updated navigation component (`/components/navigation.tsx`) to:
@@ -104,7 +88,7 @@ Updated navigation component (`/components/navigation.tsx`) to:
 - OAuth credentials are stored securely in environment variables
 - Public client IDs are used only for client-side provider checks
 - Server-side secrets are never exposed to the client
-- User sessions are managed by Supabase authentication
+- User sessions are Frappe sessions
 
 ### 9. Error Handling
 
@@ -119,11 +103,10 @@ The implementation includes comprehensive error handling for:
 
 To test the OAuth implementation:
 
-1. Configure OAuth providers in Supabase dashboard
-2. Set up OAuth applications with Google/LinkedIn
-3. Update environment variables with real credentials
-4. Test the authentication flow in development
-5. Verify user profile creation and session management
+1. Set up OAuth applications with Google/LinkedIn
+2. Update environment variables with real credentials
+3. Test the authentication flow in development
+4. Verify user profile creation and session management
 
 ## File Structure
 
