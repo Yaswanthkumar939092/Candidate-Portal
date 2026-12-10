@@ -55,7 +55,7 @@ describe("FrappeSyncService", () => {
     const dbFrom = (supabaseAdmin.from as any)();
     dbFrom.select().eq().single.mockResolvedValue({ data: null, error: null });
 
-    const result = await service.syncJobs({ entityType: "jobs", batchSize: 10 });
+    const result = await service.syncJobs({ entityType: "jobs", batchSize: 10, force: false });
 
     expect(result.created).toBe(1);
     expect(mockClient.request).toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe("FrappeSyncService", () => {
       .mockResolvedValueOnce({ data: { id: "j1" }, error: null }) // job
       .mockResolvedValueOnce({ data: null, error: null }); // existing app
 
-    const result = await service.syncApplications({ entityType: "applications", batchSize: 10 });
+    const result = await service.syncApplications({ entityType: "applications", batchSize: 10, force: false });
 
     expect(result.created).toBe(1);
   });
@@ -118,7 +118,7 @@ describe("FrappeSyncService", () => {
     const dbFrom = (supabaseAdmin.from as any)();
     dbFrom.select().eq().single.mockResolvedValue({ data: null, error: null });
 
-    const result = await service.syncCompanies({ entityType: "companies", batchSize: 10 });
+    const result = await service.syncCompanies({ entityType: "companies", batchSize: 10, force: false });
 
     expect(result.created).toBe(1);
     expect(mockClient.request).toHaveBeenCalled();
@@ -134,7 +134,7 @@ describe("FrappeSyncService", () => {
     // Mock for companies
     mockClient.request.mockResolvedValueOnce({ data: [] });
 
-    const result = await service.syncAll({ batchSize: 10 });
+    const result = await service.syncAll({ batchSize: 10, force: false });
 
     expect(result.jobs).toBeDefined();
     expect(result.applications).toBeDefined();

@@ -52,7 +52,8 @@ vi.mock("next/navigation", () => ({
 
 const mockUseCreateJobApplicant = vi.fn(() => ({ mutate: vi.fn(), isPending: false }))
 const mockUseDeleteDraftJobApplicant = vi.fn(() => ({ mutate: vi.fn() }))
-const mockUseGetDraftJobApplicant = vi.fn(() => ({ data: null, isLoading: false }))
+// Tests below return different draft shapes, so the mock's return type stays open.
+const mockUseGetDraftJobApplicant = vi.fn((): Record<string, unknown> => ({ data: null, isLoading: false }))
 
 vi.mock("@/lib/hooks/useJobOpening", () => ({
   useCreateJobApplicant: () => mockUseCreateJobApplicant(),

@@ -226,7 +226,7 @@ describe("PreOfferForm component", () => {
     // Click Trigger Success
     const originalLocation = window.location
     delete (window as any).location
-    window.location = { ...originalLocation, href: "" }
+    ;(window as unknown as { location: Location }).location = { ...originalLocation, href: "" }
 
     await user.click(screen.getByRole("button", { name: /Trigger Success/i }))
 
@@ -238,7 +238,7 @@ describe("PreOfferForm component", () => {
     expect(window.location.href).toBe("/")
 
     // Restore window.location
-    window.location = originalLocation
+    ;(window as unknown as { location: Location }).location = originalLocation
   })
 
   it("initializes draft and table fields correctly", () => {

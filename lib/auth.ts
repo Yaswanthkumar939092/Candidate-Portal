@@ -315,7 +315,8 @@ export const getUserRole = async (): Promise<string | null> => "candidate";
 
 export const getEnabledOAuthProviders = (): OAuthProvider[] => [];
 
-export const isOAuthProviderEnabled = (): boolean => false;
+// No OAuth provider is wired to Frappe candidate auth yet; callers ask per provider.
+export const isOAuthProviderEnabled = (_provider?: OAuthProvider["provider"]): boolean => false;
 
 export const requireAuth = async () => {
   const session = await auth.getSession();

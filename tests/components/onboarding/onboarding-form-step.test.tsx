@@ -1307,7 +1307,7 @@ describe("OnboardingFormStep", () => {
             expect(mockSubmitAll).toHaveBeenCalledWith("save", "simple_test", expect.any(Object));
             expect(window.location.assign).toHaveBeenCalledWith("/dashboard");
 
-            window.location = originalLocation;
+            (window as unknown as { location: Location }).location = originalLocation;
          }
       });
 

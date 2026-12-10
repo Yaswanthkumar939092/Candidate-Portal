@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer'
+import nodemailer, { type Transporter } from 'nodemailer'
 import { z } from 'zod'
 
 // Email configuration schemas
@@ -79,7 +79,7 @@ interface PasswordResetEmailData {
 }
 
 class EmailService {
-  private transporter: nodemailer.Transporter
+  private transporter: Transporter
   private fromAddress: string
   private fromName: string
 

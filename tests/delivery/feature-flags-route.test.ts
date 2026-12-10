@@ -30,7 +30,7 @@ describe("GET /api/candidate-feature-flags (no API key)", () => {
   // my_jobs, action_center …) and merges them into the response.
   // Spec: CAND-02-A8.2A (docs/spec/clauses/02-api-client-and-backend-contract.md#cand-02-a8-2a)
   it("forwards the incoming cookie so authenticated page-level flags reach the browser", async () => {
-    const spy = vi.fn(async (url: string) => {
+    const spy = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes("get_public_flags")) {
         return json({ message: { careers_public_enabled: false } });
       }

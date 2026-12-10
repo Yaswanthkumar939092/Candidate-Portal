@@ -109,8 +109,8 @@ describe("DynamicTableField", () => {
       hidden: 0,
       fieldtype: "Table",
       child_fields: [
-        { fieldname: "relation", label: "Relation", fieldtype: "Select", read_only: 0, hidden: 0 },
-        { fieldname: "dob", label: "Date of Birth", fieldtype: "Date", read_only: 0, hidden: 0 },
+        { fieldname: "relation", label: "Relation", fieldtype: "Select", is_mandatory: 0, read_only: 0, hidden: 0 },
+        { fieldname: "dob", label: "Date of Birth", fieldtype: "Date", is_mandatory: 0, read_only: 0, hidden: 0 },
       ],
     };
 

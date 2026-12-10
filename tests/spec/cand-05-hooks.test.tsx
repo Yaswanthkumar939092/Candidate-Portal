@@ -51,7 +51,7 @@ describe("useOnboardingForm cache entry", () => {
 
     const entry = queryClient.getQueryCache().find({ queryKey: ["onboarding-form", { userEmail: "cand@example.invalid" }] })
     expect(entry).toBeDefined()
-    expect(entry!.options.staleTime).toBe(60000)
+    expect(entry!.observers[0].options.staleTime).toBe(60000)
     expect(queryClient.getQueryData(["onboarding-form", { userEmail: "cand@example.invalid" }])).toBe(form)
 
     // A different e-mail is a different cache entry, so it refetches.
@@ -76,7 +76,7 @@ describe("useLinkFieldOptions cache entry", () => {
       .getQueryCache()
       .find({ queryKey: ["link-field-options", { doctype: "Designation", searchText: "eng", filters }] })
     expect(entry).toBeDefined()
-    expect(entry!.options.staleTime).toBe(300000)
+    expect(entry!.observers[0].options.staleTime).toBe(300000)
     expect(getLinkFieldOptions).toHaveBeenCalledWith("Designation", "eng", filters)
 
     // Each distinct search text starts its own request; nothing debounces inside the hook.
