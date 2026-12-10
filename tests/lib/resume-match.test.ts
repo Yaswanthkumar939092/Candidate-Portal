@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   acceptAttribute,
+  bestMatchId,
   filterMatchRows,
+  isMatchedSkill,
   matchRowToJob,
+  matchTier,
   resumeFileProblem,
   type ResumeMatchRow,
 } from "@/lib/careers/resume-match";
@@ -130,5 +133,33 @@ describe("resume file checks", () => {
     expect(resumeFileProblem(new File(["x"], "cv.exe"), config)).toBe("Upload a PDF, DOCX file.");
     expect(resumeFileProblem(new File([], "cv.pdf"), config)).toBe("That file is empty.");
     expect(resumeFileProblem(new File([new Uint8Array(1024 * 1024 + 1)], "cv.pdf"), config)).toBe("The resume must be under 1 MB.");
+  });
+});
+
+describe("match rows (RM-11..RM-13)", () => {
+  it("colours a percentage by tier: 50 and above high, 25 to 49 medium, under 25 low", () => {
+    expect([100, 50, 49, 25, 24, 0].map(matchTier)).toEqual(["high", "high", "medium", "medium", "low", "low"]);
+  });
+
+  it("names the server's first-ranked job as the best match when its percentage is shown and above 0", () => {
+    const rows = [row({ name: "A" }), row({ name: "B" })];
+    expect(bestMatchId(rows)).toBe("A");
+  });
+
+  it("names no best match when the top job scored 0, is withheld, or there are no jobs", () => {
+    const zero = row({ name: "A", match: { percentage: 0, scored: false, show: true, matched_skills: [], missing_skills: [] } });
+    const hidden = row({ name: "A", match: { percentage: 5, scored: true, show: false, matched_skills: [], missing_skills: [] } });
+    expect(bestMatchId([zero, row({ name: "B" })])).toBeNull();
+    expect(bestMatchId([hidden])).toBeNull();
+    expect(bestMatchId([])).toBeNull();
+  });
+
+  it("carries the server's matched skills onto the job and compares them without regard to case", () => {
+    const job = matchRowToJob(row({ skills: ["python", "Go"] }));
+    expect(job.matchedSkills).toEqual(["Python"]);
+    expect(isMatchedSkill("python", job.matchedSkills)).toBe(true);
+    expect(isMatchedSkill(" PYTHON ", job.matchedSkills)).toBe(true);
+    expect(isMatchedSkill("Go", job.matchedSkills)).toBe(false);
+    expect(isMatchedSkill("Go", undefined)).toBe(false);
   });
 });

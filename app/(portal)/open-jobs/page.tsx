@@ -9,11 +9,13 @@ import { ResumeMatchPanel } from "@/components/jobs/resume-match-panel";
 import { useMatchResume, useResumeMatchConfig } from "@/lib/hooks/useResumeMatch";
 import {
   filterMatchRows,
+  bestMatchId,
   matchRowToJob,
   type MatchedJob,
   type ResumeMatchResult,
 } from "@/lib/careers/resume-match";
 import { JobMatchCard } from "@/components/jobs/job-match-card";
+import { JobMatchRow } from "@/components/jobs/job-match-row";
 import { JobDetailDialog } from "@/components/jobs/job-detail-dialog";
 import { cn, formatDateDDMMYYYY } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -360,6 +362,9 @@ export default function OpenJobsPage() {
     return rankedRows.slice(start, start + JOBS_PER_PAGE).map(matchRowToJob);
   }, [ranked, mappedJobs, rankedRows, currentPage]);
 
+  // RM-12: the server's first-ranked job, from the whole ranking, so a search never passes the mark on.
+  const bestMatch = useMemo(() => (ranked ? bestMatchId(ranked.openings) : null), [ranked]);
+
   const matchColumnFields = (job: MatchedJob) => {
     const row = ranked?.openings.find((r) => r.name === job.id);
     if (!row) return undefined;
@@ -409,6 +414,11 @@ export default function OpenJobsPage() {
               onChange={handleSearchChange}
             />
           </div>
+          {ranked && (
+            <span className="self-start text-sm text-muted-foreground sm:self-center" aria-live="polite">
+              {rankedRows.length} {rankedRows.length === 1 ? "job" : "jobs"}
+            </span>
+          )}
         </div>
 
         <OpenJobsFilters options={filterOptions} value={jobFilters} onChange={handleFiltersChange} />
@@ -446,7 +456,20 @@ export default function OpenJobsPage() {
           />
         ) : (
           <>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {ranked ? (
+              <div data-testid="job-list" data-layout="rows" className="flex flex-col gap-3">
+                {filteredJobs.map((job) => (
+                  <JobMatchRow
+                    key={job.id}
+                    job={job}
+                    columnFields={matchColumnFields(job)}
+                    bestMatch={job.id === bestMatch}
+                    onViewDetails={() => handleViewDetails(job)}
+                  />
+                ))}
+              </div>
+            ) : (
+            <div data-testid="job-list" data-layout="grid" className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {filteredJobs.map((job) => (
                 <JobMatchCard
                   key={job.id}
@@ -459,6 +482,7 @@ export default function OpenJobsPage() {
                 />
               ))}
             </div>
+            )}
 
             {/* PAGINATION */}
             {totalPages > 1 && (
