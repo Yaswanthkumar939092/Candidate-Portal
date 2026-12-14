@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { 
   useJobOpening, 
+  useInfiniteJobOpenings,
   useOpenJobFilters,
   useCreateJobApplicant, 
   useGetAllDrafts,
@@ -351,6 +352,45 @@ describe("useJobOpening Hooks", () => {
 
       resolveCountry(forCountry);
       await waitFor(() => expect(result.current.data).toEqual(forCountry));
+    });
+  });
+
+  // docs/spec/features/open-jobs-resume-match.md#rm-15
+  describe("useInfiniteJobOpenings (RM-15)", () => {
+    const pageOf = (page: number, names: string[], hasMore: boolean) => ({
+      columns: [],
+      search_filters: [],
+      openings: names.map((name) => ({ name })),
+      pagination: { total: 30, page, limit: 12, total_pages: hasMore ? page + 1 : page, has_more: hasMore },
+    });
+
+    it("asks for the first page with the search and filters, then the next page on request", async () => {
+      (JobOpeningService.getJobOpening as any)
+        .mockResolvedValueOnce(pageOf(1, ["A", "B"], true))
+        .mockResolvedValueOnce(pageOf(2, ["C"], false));
+      const filters = { country: "India" };
+
+      const { result } = renderHook(
+        () => useInfiniteJobOpenings({ limit: 12, searchTerm: "dev", email: "c@test.com", filters }),
+        { wrapper },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(JobOpeningService.getJobOpening).toHaveBeenCalledWith(1, 12, "dev", "c@test.com", filters);
+      expect(result.current.hasNextPage).toBe(true);
+
+      await act(async () => {
+        await result.current.fetchNextPage();
+      });
+      expect(JobOpeningService.getJobOpening).toHaveBeenLastCalledWith(2, 12, "dev", "c@test.com", filters);
+      await waitFor(() =>
+        expect(result.current.data?.pages.flatMap((p) => p.openings.map((o) => o.name))).toEqual(["A", "B", "C"]),
+      );
+      expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("does not ask while disabled", () => {
+      renderHook(() => useInfiniteJobOpenings({ limit: 12, enabled: false }), { wrapper });
+      expect(JobOpeningService.getJobOpening).not.toHaveBeenCalled();
     });
   });
 });

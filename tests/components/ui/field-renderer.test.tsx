@@ -10,19 +10,6 @@ vi.mock("@/lib/frappe-api", () => ({
   },
 }))
 
-vi.mock("@/lib/supabase", () => ({
-  supabase: {
-    auth: {
-      getSession: vi.fn(),
-      getUser: vi.fn(),
-      signOut: vi.fn(),
-    },
-  },
-  getSession: vi.fn(),
-  getCurrentUser: vi.fn(),
-  signOut: vi.fn(),
-}))
-
 vi.mock("@/lib/contexts/onboarding-context", () => {
   const useOnboarding = vi.fn(() => ({
     submitAll: vi.fn(),

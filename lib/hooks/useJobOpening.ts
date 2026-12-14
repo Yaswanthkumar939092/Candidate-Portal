@@ -1,6 +1,6 @@
  
 import { useCallback } from "react";
-import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   SubmitApplicationPayload,
   SubmitApplicationResponse,
@@ -58,6 +58,34 @@ export const useJobOpening = ({
     enabled: enabled ?? true,
   });
 };
+
+/**
+ * The logged-in Open Jobs list read one server page at a time as the candidate scrolls
+ * (docs/spec/features/open-jobs-resume-match.md#rm-15). The key starts with "job-opening", so
+ * whatever invalidates the paged list (saving a job, applying) refreshes this one too. A new
+ * search or filter is a new key, so it starts again from page 1.
+ */
+export const useInfiniteJobOpenings = ({
+  limit,
+  searchTerm,
+  email,
+  enabled,
+  filters,
+}: {
+  limit: number;
+  searchTerm?: string;
+  email?: string;
+  enabled?: boolean;
+  filters?: OpenJobFilters;
+}) =>
+  useInfiniteQuery({
+    queryKey: ["job-opening", "infinite", limit, searchTerm, email, filters ?? null],
+    queryFn: ({ pageParam }): Promise<ListOpeningsResponse> =>
+      JobOpeningService.getJobOpening(pageParam, limit, searchTerm, email, filters),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last?.pagination?.has_more ? (last.pagination.page || 0) + 1 : undefined),
+    enabled: enabled ?? true,
+  });
 
 /**
  * Choices for the Open Jobs Location and Role / Skills filters. The States depend on the chosen

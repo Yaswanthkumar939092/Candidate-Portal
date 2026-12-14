@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
-import { Search } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Card, CardContent } from "@/components/ui/card";
 import { ResumeMatchPanel } from "@/components/jobs/resume-match-panel";
 import { useMatchResume, useResumeMatchConfig } from "@/lib/hooks/useResumeMatch";
 import {
@@ -14,12 +14,10 @@ import {
   type MatchedJob,
   type ResumeMatchResult,
 } from "@/lib/careers/resume-match";
-import { JobMatchCard } from "@/components/jobs/job-match-card";
 import { JobMatchRow } from "@/components/jobs/job-match-row";
 import { JobDetailDialog } from "@/components/jobs/job-detail-dialog";
-import { cn, formatDateDDMMYYYY } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useJobOpening, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
+import { useInfiniteJobOpenings, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
 import { OpenJobsFilters } from "@/components/jobs/open-jobs-filters";
 import type { OpenJobFilters } from "@/types/job";
 import { useToggleSavedJob } from "@/lib/hooks/useSavedJobs";
@@ -32,87 +30,49 @@ import { toast } from "sonner";
 import { NoRelevantJobLink } from "@/components/jobs/no-relevant-job-link";
 
 
-const JOBS_PER_PAGE = 6;
+// Jobs per server page, and rows added to the ranked list per scroll (RM-15, RM-16).
+const PAGE_SIZE = 12;
 
 // ---------------------------------------------------------------------------
-// Pagination Component
+// Load more as the end of the list comes into view (no pager)
 // ---------------------------------------------------------------------------
-function Pagination({
-  currentPage,
-  totalPages,
-  onPageChange,
-}: {
-  currentPage: number;
-  totalPages: number;
-  onPageChange: (page: number) => void;
-}) {
-  const MAX_VISIBLE = 5;
+function LoadMore({ count, loading, onLoad }: { count: number; loading: boolean; onLoad: () => void }) {
+  const marker = useRef<HTMLDivElement>(null);
+  const latest = useRef(onLoad);
+  useEffect(() => {
+    latest.current = onLoad;
+  }, [onLoad]);
+  const canObserve = typeof window !== "undefined" && typeof window.IntersectionObserver === "function";
 
-  const getVisiblePages = (): (number | "ellipsis-start" | "ellipsis-end")[] => {
-    if (totalPages <= MAX_VISIBLE) {
-      return Array.from({ length: totalPages }, (_, i) => i + 1);
-    }
-
-    let start = Math.max(1, currentPage - Math.floor(MAX_VISIBLE / 2));
-    let end = start + MAX_VISIBLE - 1;
-
-    if (end > totalPages) {
-      end = totalPages;
-      start = end - MAX_VISIBLE + 1;
-    }
-
-    const pages: (number | "ellipsis-start" | "ellipsis-end")[] = [];
-
-    if (start > 1) pages.push("ellipsis-start");
-    for (let i = start; i <= end; i++) pages.push(i);
-    if (end < totalPages) pages.push("ellipsis-end");
-
-    return pages;
-  };
-
-  const visiblePages = getVisiblePages();
+  // Observed again whenever the list grows or a load ends, so a page too short to fill the screen
+  // (or one that added nothing new) still asks for the next: a new observer reports at once
+  // whether the marker is already in view.
+  useEffect(() => {
+    if (!canObserve || !marker.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) latest.current();
+      },
+      { rootMargin: "0px 0px 400px 0px" },
+    );
+    observer.observe(marker.current);
+    return () => observer.disconnect();
+  }, [canObserve, count, loading]);
 
   return (
-    <div className="flex items-center justify-center gap-1 flex-wrap">
-      <button
-        onClick={() => onPageChange(currentPage - 1)}
-        disabled={currentPage === 1}
-        className="flex items-center gap-1 hover:cursor-pointer rounded-full border border-border px-4 py-2 text-sm text-muted-foreground disabled:opacity-40 hover:bg-muted transition-colors"
-      >
-        ‹ Previous
-      </button>
-
-      {visiblePages.map((page, idx) =>
-        typeof page === "string" ? (
-          <span
-            key={page}
-            className="h-9 w-9 flex items-center justify-center text-sm text-muted-foreground"
-          >
-            …
-          </span>
-        ) : (
-          <button
-            key={page}
-            onClick={() => onPageChange(page)}
-            className={cn(
-              "h-9 w-9 rounded-full text-sm font-medium transition-colors",
-              page === currentPage
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-muted cursor-pointer",
-            )}
-          >
-            {page}
-          </button>
-        ),
+    <div ref={marker} className="flex justify-center py-2" data-testid="load-more">
+      {loading ? (
+        <span className="inline-flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Loading more jobs…
+        </span>
+      ) : (
+        !canObserve && (
+          <Button variant="outline" size="sm" onClick={onLoad}>
+            Show more jobs
+          </Button>
+        )
       )}
-
-      <button
-        onClick={() => onPageChange(currentPage + 1)}
-        disabled={currentPage === totalPages}
-        className="flex items-center gap-1 hover:cursor-pointer rounded-full border border-border px-4 py-2 text-sm text-muted-foreground disabled:opacity-40 hover:bg-muted transition-colors"
-      >
-        Next ›
-      </button>
     </div>
   );
 }
@@ -121,7 +81,6 @@ function Pagination({
 // Main Page
 // ---------------------------------------------------------------------------
 export default function OpenJobsPage() {
-  const [currentPage, setCurrentPage] = useState(1);
   // `/open-jobs?job=<id>` is a shared job link: search for that job and open its details.
   const [sharedJobId, setSharedJobId] = useState<string | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -139,17 +98,35 @@ export default function OpenJobsPage() {
     state: jobFilters.state,
   });
 
-  const { data: jobOpeningsResponse, isLoading: isListLoading } = useJobOpening({
-    page: currentPage,
-    limit: JOBS_PER_PAGE,
+  const {
+    data: listPages,
+    isLoading: isListLoading,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteJobOpenings({
+    limit: PAGE_SIZE,
     searchTerm: debouncedSearch || undefined,
     email: userEmail || undefined,
     enabled: !ranked,
     filters: jobFilters,
   });
   const isLoading = !ranked && isListLoading;
-  const jobOpenings = useMemo(() => jobOpeningsResponse?.openings || [], [jobOpeningsResponse]);
-  const jobColumns = useMemo(() => jobOpeningsResponse?.columns || [], [jobOpeningsResponse]);
+  // Every page read so far, in order. A job that moved onto the next page while the candidate
+  // scrolled (the list changed between two reads) is kept where it first appeared (RM-15).
+  const jobOpenings = useMemo(() => {
+    const seen = new Set<string>();
+    const out: CustomJobOpening[] = [];
+    for (const pageData of listPages?.pages ?? []) {
+      for (const opening of pageData?.openings ?? []) {
+        if (seen.has(opening.name)) continue;
+        seen.add(opening.name);
+        out.push(opening);
+      }
+    }
+    return out;
+  }, [listPages]);
+  const listTotal = listPages?.pages?.[0]?.pagination?.total;
 
   // Resume drop: the server parses the resume and returns every open job ranked by match %
   // (PWHR-3056). Shown only when Recruitment Settings > Resume Job Match is on.
@@ -157,6 +134,8 @@ export default function OpenJobsPage() {
   const { mutate: runMatchRequest, isPending: matching } = useMatchResume();
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
+  // Counts resume matches, so a new match shows its first rows again (RM-16).
+  const [matchRun, setMatchRun] = useState(0);
 
   const runMatch = useCallback(
     (file: File) => {
@@ -165,7 +144,7 @@ export default function OpenJobsPage() {
       runMatchRequest(file, {
         onSuccess: (result) => {
           setRanked(result);
-          setCurrentPage(1);
+          setMatchRun((run) => run + 1);
         },
         onError: (error) => {
           setResumeFile(null);
@@ -180,7 +159,6 @@ export default function OpenJobsPage() {
     setRanked(null);
     setResumeFile(null);
     setMatchError(null);
-    setCurrentPage(1);
   }, []);
 
   // Arriving from the public careers page after login (?tab=smart-match): match the resume the
@@ -247,7 +225,7 @@ export default function OpenJobsPage() {
     );
   };
 
-  // Filter change handlers — also reset page to 1
+  // A new search or filter is a new list query, read again from its first page (RM-15).
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setSearchText(value);
@@ -255,13 +233,11 @@ export default function OpenJobsPage() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       setDebouncedSearch(value);
-      setCurrentPage(1);
     }, 400);
   };
 
   const handleFiltersChange = (next: OpenJobFilters) => {
     setJobFilters(next);
-    setCurrentPage(1);
   };
 
   // Clean up debounce timer on unmount
@@ -311,56 +287,54 @@ export default function OpenJobsPage() {
     setDialogOpen(true);
   }, [sharedJobId, mappedJobs]);
 
-  // Build column metadata for each opening, extracting values via value_key.
-  // Exclude 'name' (used as ID) and 'job_title' (already shown as card title).
-  const openingColumnData = useMemo(() => {
-    const displayColumns = jobColumns.filter(
-      (col) => col.value_key !== "name" && col.value_key !== "job_title",
-    );
+  // RM-17: the chips of a plain row, each only when the job has it; the salary only when given.
+  const plainColumnData = useMemo(() => {
     const map = new Map<string, Array<{ label: string; value: string }>>();
-    const list = Array.isArray(jobOpenings) ? jobOpenings : [];
-    list.forEach((opening: any) => {
-      const fields = displayColumns
-        .map((col) => {
-          let val = String(opening[col.value_key] ?? "");
-          if ((col.value_key === "posted_on" || col.value_key.toLowerCase().includes("date")) && val) {
-            val = formatDateDDMMYYYY(val, "-");
-          }
-          return {
-            label: col.label,
-            value: val,
-          };
-        })
-        .filter((f) => f.value !== "" && f.value !== "null");
-      map.set(opening.name, fields);
-    });
+    for (const opening of jobOpenings) {
+      const salary =
+        opening.custom_salary ||
+        (opening.lower_range && opening.upper_range ? `${opening.lower_range} - ${opening.upper_range}` : "");
+      map.set(
+        opening.name,
+        [
+          { label: "Company", value: opening.company ?? "" },
+          { label: "Location", value: opening.location ?? "" },
+          { label: "Department", value: opening.department ?? "" },
+          { label: "Employment Type", value: opening.employment_type ?? "" },
+          { label: "Salary", value: salary ? String(salary) : "" },
+        ].filter((f) => f.value),
+      );
+    }
     return map;
-  }, [jobColumns, jobOpenings]);
+  }, [jobOpenings]);
 
   // With a resume matched, the list is the server's ranking (best match first, ties in the usual
-  // order). The search box narrows it without changing that order, and pages are cut here; without
-  // one, the list is the server-paged, server-searched list.
+  // order). The search box and filters narrow it without changing that order, and it is shown
+  // PAGE_SIZE rows at a time, more as the candidate scrolls (RM-16). Without one, the list is the
+  // server-searched list, read a page at a time (RM-15).
   const rankedRows = useMemo(
     () => (ranked ? filterMatchRows(ranked.openings, debouncedSearch, jobFilters) : []),
     [ranked, debouncedSearch, jobFilters],
   );
-  const totalPages = ranked
-    ? Math.max(Math.ceil(rankedRows.length / JOBS_PER_PAGE), 1)
-    : (jobOpeningsResponse?.pagination?.total_pages ?? 1);
-
-  const handlePageChange = (page: number) => {
-    if (page < 1) return;
-    if (ranked ? page > totalPages : mappedJobs.length < JOBS_PER_PAGE && page > currentPage) return;
-
-    setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  // How many ranked rows are shown, kept per match, search and filters, so a change starts again at PAGE_SIZE.
+  const rankedKey = `${matchRun}|${debouncedSearch}|${JSON.stringify(jobFilters)}`;
+  const [rankedShown, setRankedShown] = useState({ key: "", count: PAGE_SIZE });
+  const rankedCount = rankedShown.key === rankedKey ? rankedShown.count : PAGE_SIZE;
 
   const filteredJobs: MatchedJob[] = useMemo(() => {
     if (!ranked) return mappedJobs;
-    const start = (currentPage - 1) * JOBS_PER_PAGE;
-    return rankedRows.slice(start, start + JOBS_PER_PAGE).map(matchRowToJob);
-  }, [ranked, mappedJobs, rankedRows, currentPage]);
+    return rankedRows.slice(0, rankedCount).map(matchRowToJob);
+  }, [ranked, mappedJobs, rankedRows, rankedCount]);
+
+  const hasMore = ranked ? rankedCount < rankedRows.length : !!hasNextPage;
+  const loadMore = useCallback(() => {
+    if (ranked) {
+      setRankedShown({ key: rankedKey, count: rankedCount + PAGE_SIZE });
+    } else if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [ranked, rankedKey, rankedCount, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const jobCount = ranked ? rankedRows.length : listTotal;
 
   // RM-12: the server's first-ranked job, from the whole ranking, so a search never passes the mark on.
   const bestMatch = useMemo(() => (ranked ? bestMatchId(ranked.openings) : null), [ranked]);
@@ -414,9 +388,9 @@ export default function OpenJobsPage() {
               onChange={handleSearchChange}
             />
           </div>
-          {ranked && (
+          {typeof jobCount === "number" && !isLoading && (
             <span className="self-start text-sm text-muted-foreground sm:self-center" aria-live="polite">
-              {rankedRows.length} {rankedRows.length === 1 ? "job" : "jobs"}
+              {jobCount} {jobCount === 1 ? "job" : "jobs"}
             </span>
           )}
         </div>
@@ -425,27 +399,18 @@ export default function OpenJobsPage() {
 
         {/* JOB LIST */}
         {isLoading ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: JOBS_PER_PAGE }).map((_, i) => (
-              <div key={i} className="rounded-lg border p-4 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <Skeleton className="h-5 w-3/5" />
-                  <Skeleton className="h-5 w-10 shrink-0 rounded-full" />
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="grid grid-cols-1 items-center gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_auto] sm:px-5">
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-2/5" />
+                  <div className="flex flex-wrap gap-1.5">
+                    <Skeleton className="h-5 w-24 rounded-full" />
+                    <Skeleton className="h-5 w-32 rounded-full" />
+                    <Skeleton className="h-5 w-20 rounded-full" />
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Skeleton className="h-6 w-24 rounded-md" />
-                  <Skeleton className="h-6 w-28 rounded-md" />
-                  <Skeleton className="h-6 w-20 rounded-md" />
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Skeleton className="h-5 w-14 rounded-full" />
-                  <Skeleton className="h-5 w-20 rounded-full" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                </div>
-                <div className="flex items-center justify-between pt-1">
-                  <Skeleton className="h-9 w-28 rounded-md" />
-                  <Skeleton className="h-8 w-8 rounded-md" />
-                </div>
+                <Skeleton className="h-9 w-28 rounded-md" />
               </div>
             ))}
           </div>
@@ -456,9 +421,9 @@ export default function OpenJobsPage() {
           />
         ) : (
           <>
-            {ranked ? (
-              <div data-testid="job-list" data-layout="rows" className="flex flex-col gap-3">
-                {filteredJobs.map((job) => (
+            <div data-testid="job-list" data-layout="rows" className="flex flex-col gap-3">
+              {filteredJobs.map((job) =>
+                ranked ? (
                   <JobMatchRow
                     key={job.id}
                     job={job}
@@ -466,31 +431,22 @@ export default function OpenJobsPage() {
                     bestMatch={job.id === bestMatch}
                     onViewDetails={() => handleViewDetails(job)}
                   />
-                ))}
-              </div>
-            ) : (
-            <div data-testid="job-list" data-layout="grid" className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredJobs.map((job) => (
-                <JobMatchCard
-                  key={job.id}
-                  job={job}
-                  columnFields={ranked ? matchColumnFields(job) : openingColumnData.get(job.id)}
-                  isBookmarked={job.saved ?? false}
-                  isBookmarkPending={pendingBookmarkId === job.id}
-                  onBookmark={SAVED_AND_DRAFTS_ENABLED && !ranked ? () => handleBookmark(job.id) : undefined}
-                  onViewDetails={() => handleViewDetails(job)}
-                />
-              ))}
+                ) : (
+                  <JobMatchRow
+                    key={job.id}
+                    job={job}
+                    columnFields={plainColumnData.get(job.id)}
+                    isBookmarked={job.saved ?? false}
+                    isBookmarkPending={pendingBookmarkId === job.id}
+                    onBookmark={SAVED_AND_DRAFTS_ENABLED ? () => handleBookmark(job.id) : undefined}
+                    onViewDetails={() => handleViewDetails(job)}
+                  />
+                ),
+              )}
             </div>
-            )}
 
-            {/* PAGINATION */}
-            {totalPages > 1 && (
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={handlePageChange}
-              />
+            {hasMore && (
+              <LoadMore count={filteredJobs.length} loading={!ranked && isFetchingNextPage} onLoad={loadMore} />
             )}
           </>
         )}
