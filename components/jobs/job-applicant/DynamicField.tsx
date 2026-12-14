@@ -125,6 +125,9 @@ const TableFieldWrapper = ({
   handleChange,
   error,
   handleFileUpload,
+  upload,
+  accept,
+  helpText,
 }: any) => {
   const value = useWatch({
     control,
@@ -145,6 +148,9 @@ const TableFieldWrapper = ({
         value={value}
         onChange={handleChange}
         onAttachChange={handleFileUpload}
+        upload={upload}
+        accept={accept}
+        helpText={helpText}
       />
     </div>
   );
@@ -398,6 +404,11 @@ export function JobApplicationStep({
   // reachable from the portal. Campus invites keep the shared uploader.
   const careersUpload = (fieldname: string) =>
     isCampus ? undefined : (file: File) => uploadApplicationFile(file, fieldname, jobID);
+  // The same upload for an Attach column of a table (e.g. Previous Work Experience): the column's
+  // fieldname is what the server checks against the form's table columns.
+  const careersTableUpload = isCampus
+    ? undefined
+    : (file: File, fieldname: string) => uploadApplicationFile(file, fieldname, jobID);
 
   // What the careers upload method accepts (cn-recruitment, OPS-1018); the file picker offers only these.
   const careersAccept = isCampus ? undefined : ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg";
@@ -467,6 +478,9 @@ export function JobApplicationStep({
           value={props.value}
           onChange={props.onChange}
           onAttachChange={handleFileUpload}
+          upload={careersTableUpload}
+          accept={careersAccept}
+          helpText={careersHelp}
         />
       ),
     },
@@ -495,6 +509,9 @@ export function JobApplicationStep({
           handleChange={handleChange}
           error={error}
           handleFileUpload={handleFileUpload}
+          upload={careersTableUpload}
+          accept={careersAccept}
+          helpText={careersHelp}
         />
       );
     }

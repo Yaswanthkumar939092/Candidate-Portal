@@ -42,6 +42,14 @@ interface JobApplicationTableFieldProps {
   value: unknown;
   onChange: (value: unknown) => void;
   onAttachChange?: (fieldname: string) => (url: string | null) => void;
+  /**
+   * Stores a file for a column and returns its URL. The careers form passes its session-scoped
+   * upload: the /backend proxy does not forward Frappe's generic upload_file, so without this a
+   * cell upload answers 404 "Not found". Left out (campus invites), the shared uploader is used.
+   */
+  upload?: (file: File, fieldname: string) => Promise<{ file_url: string }>;
+  accept?: string;
+  helpText?: string;
   className?: string;
 }
 
@@ -61,6 +69,9 @@ export function JobApplicationTableField({
   value,
   onChange,
   onAttachChange,
+  upload,
+  accept,
+  helpText,
   className,
 }: JobApplicationTableFieldProps) {
   const rows = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
@@ -142,8 +153,11 @@ export function JobApplicationTableField({
         <FileUploadField
           label={cellField.label}
           required={!!(cellField.reqd)}
+          helpText={upload ? helpText : undefined}
           value={cellValue as string}
           onChange={(url) => handleCellChange(rowIndex, cellField.fieldname, url ?? "")}
+          upload={upload ? (file) => upload(file, cellField.fieldname) : undefined}
+          accept={upload ? accept : undefined}
           disabled={disabled || !!cellField.read_only}
           error={error}
           className={cellClassName}
@@ -161,8 +175,11 @@ export function JobApplicationTableField({
         <FileUploadField
           label={cellField.label}
           required={!!(cellField.reqd)}
+          helpText={upload ? helpText : undefined}
           value={cellValue as string}
           onChange={(url) => handleCellChange(rowIndex, cellField.fieldname, url ?? "")}
+          upload={upload ? (file) => upload(file, cellField.fieldname) : undefined}
+          accept={upload ? accept : undefined}
           disabled={disabled || !!cellField.read_only}
           error={error}
           className={cellClassName}

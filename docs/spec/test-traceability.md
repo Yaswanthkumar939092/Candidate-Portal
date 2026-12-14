@@ -632,6 +632,8 @@ Each row links both ways: spec to test by a relative link, and test to spec by t
 | [CAND-07-A12.1B](clauses/07-services-and-hooks.md#cand-07-a12-1b) | `SPEC-CAND-07` | characterization | [`shows the server's reason when the file is refused`](../../tests/spec/cand-07-careers-upload.test.ts) | UNVERIFIED |
 | [CAND-07-A12.1C](clauses/07-services-and-hooks.md#cand-07-a12-1c) | `SPEC-CAND-07` | characterization | [`falls back to a generic message when the response is not JSON`](../../tests/spec/cand-07-careers-upload.test.ts) | UNVERIFIED |
 | [CAND-07-A12.1D](clauses/07-services-and-hooks.md#cand-07-a12-1d) | `SPEC-CAND-07` | characterization | [`posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`](../../tests/spec/cand-07-careers-upload.test.ts) | UNVERIFIED |
+| [CAND-07-A12.3A](clauses/07-services-and-hooks.md#cand-07-a12-3a) | `SPEC-CAND-07` | characterization | [`uploads an Attach cell of a table through the careers method with the column and the opening`](../../tests/spec/cand-07-careers-table-upload.test.tsx) | UNVERIFIED |
+| [CAND-07-A12.3B](clauses/07-services-and-hooks.md#cand-07-a12-3b) | `SPEC-CAND-07` | characterization | [`passes an upload prop at every FileUploadField use in components and app`](../../tests/spec/cand-07-careers-table-upload.test.tsx) | UNVERIFIED |
 
 ## Uncovered behaviour
 

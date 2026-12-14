@@ -7,6 +7,7 @@
 - Also read at: branch `deploy/hybrowbase-candidate-20261025`, commit `786b53e406869986d5d5d0c81b7ae6b1605f8315`; differs: `lib/services/jobOpeningService.ts` calls `recruitment.api.v1.candidate.list_openings` with `page_length` and `search` instead of `recruitment.api.channels.careers.list_openings` with `limit` and `search_term`, builds the pagination itself, marks each opening `applied` from a second `my_applications` call, posts to `recruitment.api.v1.candidate.submit_application` with only `job_opening` and `form_data` and returns `{ status, name: receipt, source: "careers" }`, and reads careers fields from `recruitment.api.v1.candidate.get_application_fields` preferring `columns` over `table_fields`; `lib/hooks/useHomeContent.ts` adds `enabled: HOME_PROMO_ENABLED`; every other file cited here is identical there; no `pw-uat` branch exists in this repo (`git ls-remote --heads origin pw-uat` printed nothing on 2026-10-31); only `develop` is described
 - Author: Frontend Developer (Yashwanth). Reviewer: Code Reviewer (Yashwanth), to be recorded in the PR.
 - Status: DRAFT
+- Updated for the careers table-cell upload (no issue key yet) at `upstream/main` `4d9edf2d8ee99534732970b6866b5fe94b0d4a06`: A12.3 now covers table cells; cases CAND-07-A12.3A and CAND-07-A12.3B added.
 
 ## 1. Purpose
 
@@ -134,7 +135,8 @@ Added after `Described at` (OPS-1018, read at `main` `77b7f36`); lines are those
 - A12.1: `uploadApplicationFile(file, fieldname, jobOpening?)` posts one multipart `FormData` with `fieldname`, `job_opening` only when given, and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.careers.upload_application_file`, with `credentials: "include"` and `Accept: application/json`, and returns the reply's `message.data` (`{ file_url, file_name }`) (`lib/services/careers-upload.ts:13-38`). It does not call Frappe's generic `upload_file`, which the proxy does not forward (SPEC-CAND-02 A3.9). [CAND-07-A12.1A]
 - A12.2: When the reply is not OK, has no `message`, has `message.success === false` or has no `message.data.file_url`, it throws an `Error` carrying the server's `message.message` when that is non-blank, otherwise `frappeErrorMessage(body, "Upload failed. Please try again.")`; a body that is not JSON is swallowed and gives the fallback text (`lib/services/careers-upload.ts:30-37`). [CAND-07-A12.1B] [CAND-07-A12.1C]
 - A12.4: `uploadPreOfferFile(file, fieldname, jobApplicant)` is the same request for the pre-offer form of the Action Center: one multipart `FormData` with `job_applicant`, `fieldname` and `file` to `<frappeApiBase()>/api/method/recruitment.api.channels.pre_offer.upload_pre_offer_file`, with the same success and error handling as A12.1 and A12.2 (`lib/services/careers-upload.ts:13-70`). `PreOfferStep` (`components/pre-offer-form/DynamicField.tsx`) and `PreOfferTableField` (`components/pre-offer-form/ChildTable.tsx`) pass it as the `upload` prop of `FileUploadField` for their `Attach` and `Attach Image` fields and table cells, with the same `accept` list as A12.3. [CAND-07-A12.1D]
-- A12.3: The careers application form (`components/jobs/job-applicant/DynamicField.tsx`) passes this function (with the opening) as the `upload` prop of `FileUploadField` for its `Attach` and `Attach Image` fields, with `accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"` and the help text "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)", except for a campus invite, which keeps the shared uploader and its defaults. No case covers the component wiring (section 10).
+- A12.3: The careers application form (`components/jobs/job-applicant/DynamicField.tsx`) passes this function (with the opening) as the `upload` prop of `FileUploadField` for its `Attach` and `Attach Image` fields, with `accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"` and the help text "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)", except for a campus invite, which keeps the shared uploader and its defaults (`components/jobs/job-applicant/DynamicField.tsx:405-415`). The same holds for the `Attach` and `Attach Image` cells of its tables (for example the experience letter of Previous Work Experience): `JobApplicationTableField` takes `upload`, `accept` and `helpText` and calls `upload(file, <column fieldname>)`, so the request carries the column's own fieldname and the opening (`components/jobs/job-applicant/DynamicField.tsx:409-413,481,512`, `components/jobs/job-applicant/ChildTable.tsx:50,159,181`). Before this, the cells passed no `upload`, so `FileUploadField` used the shared uploader, Frappe's generic `upload_file`, which the proxy answers with 404 `{"error":"Not found"}` (SPEC-CAND-02 A3.9), and the cell showed "Upload failed. Please try again." (`components/onboarding/file-upload-field.tsx:71-131`). The backend must accept the column: cn-recruitment `careers._careers_attach_fields` lists the Attach columns of the form's tables from the fix in branch `careers-table-attach-upload`; before it, the method answers "This field does not accept a file." [CAND-07-A12.3A]
+- A12.5: Every `FileUploadField` under `components/` and `app/` is given an `upload` prop, so no candidate form falls back to the shared uploader by leaving it out; a campus invite passes `undefined` on purpose (A12.3). [CAND-07-A12.3B]
 
 ## 4. Data and permissions
 
@@ -218,7 +220,7 @@ Counts were taken with `grep -c -E '^\s*(it|test)\('` over each file at `Describ
 - `tests/lib/services/jobOpeningService.test.ts` (7 tests) and `tests/lib/hooks/useJobOpening.test.tsx` (9 tests): every test is mapped except `useJobOpening fetches data correctly`, `useJobOpening fetches data with search term correctly` and `useJobApplicationForm fetches form correctly`, which are parameter twins of mapped cases. Not mapped; same behaviour class.
 - `tests/components/action-center/Useactioncenter.test.tsx` (8 tests) covers A10.5 — the three action-centre hooks, their query keys and their error paths — and is not mapped here because the file sits under `tests/components/` and belongs to the action-centre component pass. Not filed: PWHR-1368 can map it.
 - A9.5 and A9.6, the action-centre services: `tests/lib/services/action-center.test.ts` maps CAND-07-A9.4A and CAND-07-A9.4B; the listing case CAND-07-A9.2A is a characterization test in `tests/spec/cand-07-job-opening.test.tsx`.
-- A12.3, the careers form's use of `uploadApplicationFile` through `FileUploadField`: no component test renders `DynamicField` with an Attach field. Not filed: OPS-1018 pass; the upload itself is covered by A12.1 and A12.2, and a real upload needs the backend method on Operate.
+- A12.3, the careers form's top-level Attach fields: CAND-07-A12.3A renders a table cell only; no test renders a top-level Attach field of `DynamicField`. Not filed: the cell and the top-level field build the same `uploadApplicationFile` call, and A12.1 covers the request.
 - A4.1 to A4.8 for `ctc-proposal`: no test file exists for `lib/services/ctc-proposal.ts` or `lib/hooks/useCtcProposal.ts` at `Described at`; `tests/components/ctc-proposal/CtcProposalView.test.tsx` mocks the service. The cases here are all characterization. Not filed: covered by the new cases.
 - A5.5, the `default` fallback of the pre-offer status field and a form with no status field at all: CAND-07-A5.1D pins the `value` path only. Not filed: no test written.
 - A8.1, `useDebounce` with a changing `delay`: the case changes the value only. Not filed: no test written.
@@ -1602,6 +1604,8 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 | [CAND-07-A12.1B](07-services-and-hooks.md#cand-07-a12-1b) | A refused file shows the server's reason. | [`shows the server's reason when the file is refused`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 | [CAND-07-A12.1C](07-services-and-hooks.md#cand-07-a12-1c) | A reply that is not JSON gives the fallback text. | [`falls back to a generic message when the response is not JSON`](../../../tests/spec/cand-07-careers-upload.test.ts) |
 | [CAND-07-A12.1D](07-services-and-hooks.md#cand-07-a12-1d) | The pre-offer upload posts the applicant, field and file to the pre-offer method. | [`posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`](../../../tests/spec/cand-07-careers-upload.test.ts) |
+| [CAND-07-A12.3A](07-services-and-hooks.md#cand-07-a12-3a) | A careers table cell uploads through the careers method with its column and the opening. | [`uploads an Attach cell of a table through the careers method with the column and the opening`](../../../tests/spec/cand-07-careers-table-upload.test.tsx) |
+| [CAND-07-A12.3B](07-services-and-hooks.md#cand-07-a12-3b) | Every FileUploadField use passes its own upload. | [`passes an upload prop at every FileUploadField use in components and app`](../../../tests/spec/cand-07-careers-table-upload.test.tsx) |
 
 <a id="cand-07-a12-1a"></a>
 #### CAND-07-A12.1A: Careers upload request
@@ -1645,4 +1649,26 @@ Every case is `Evidence: UNVERIFIED`. Cases that map an existing test only gaine
 - Test: characterization: `tests/spec/cand-07-careers-upload.test.ts::posts the pre-offer file with the applicant to the pre-offer upload method, not the generic one`
 - Environment: no-site: vitest, jsdom; backend stubbed; no database
 - Known gaps: `fetch` is mocked; no real HTTP, Frappe or browser. The wiring of a top-level Attach field in `PreOfferStep` is checked by `tests/components/pre-offer-form-upload.test.tsx` (not a mapped case); the table-cell wiring in `PreOfferTableField` has no test (section 10). Behaviour change: added with OPS-1018 (Action Center follow-up).
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-3a"></a>
+#### CAND-07-A12.3A: Careers table-cell upload
+
+- Precondition: `fetch` answers 200 with `{ message: { success: true, data: { file_url, file_name } } }`; the careers step for the opening `HR-OPN-TEST-0001` (no campus invite) shows a table `custom_previous_work_experience` with one row and an `Attach` column `custom_experience_letter`.
+- Action: Upload a synthetic PDF into the row's Experience Letter cell.
+- Expected result: The cell's file input accepts `.pdf,.doc,.docx,.txt,.png,.jpg,.jpeg`; one POST goes to `.../api/method/recruitment.api.channels.careers.upload_application_file` (not `upload_file`) whose `FormData` holds `fieldname` = `custom_experience_letter` and `job_opening` = `HR-OPN-TEST-0001` `components/jobs/job-applicant/DynamicField.tsx:409-415,512` `components/jobs/job-applicant/ChildTable.tsx:159,181`
+- Test: characterization: `tests/spec/cand-07-careers-table-upload.test.tsx::uploads an Attach cell of a table through the careers method with the column and the opening`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: `fetch`, the job-application context, the job-opening hooks, the auth context and the router are mocked; no real HTTP, Frappe or browser. Whether the backend accepts the column is cn-recruitment's (`careers._careers_attach_fields`) and is not checked here. Behaviour change: before this change the cell posted to the generic `upload_file` and failed with 404.
+- Evidence: UNVERIFIED
+
+<a id="cand-07-a12-3b"></a>
+#### CAND-07-A12.3B: Every FileUploadField has its own upload
+
+- Precondition: The source files under `components/` and `app/`.
+- Action: Find each self-closing `FileUploadField` element in them.
+- Expected result: At least one is found, and every one has an `upload={...}` attribute `components/jobs/job-applicant/ChildTable.tsx:159,181`
+- Test: characterization: `tests/spec/cand-07-careers-table-upload.test.tsx::passes an upload prop at every FileUploadField use in components and app`
+- Environment: no-site: vitest, jsdom; backend stubbed; no database
+- Known gaps: A text scan, not a render: it does not see whether the value passed is defined (a campus invite passes `undefined` and keeps the shared uploader, A12.3), nor uploads that do not use `FileUploadField` (`components/profile/profile-header.tsx` avatar, `components/shared/fileuploading.tsx`, which no file imports). Behaviour change: before this change the two `JobApplicationTableField` cells had no `upload`.
 - Evidence: UNVERIFIED
