@@ -52,7 +52,7 @@ Described at: Candidate-Portal `main` `9f0e62c466a02ba5868edbb17c258e256936ec0b`
 | SRCH-1 | `tests/app/(public)/jobs/page.test.tsx`: `filters by title, skill or location only after typing pauses`; `requires every word, across title, skill and location`. `tests/lib/careers-openings.test.ts`: `finds an opening by one of its skills, and by a skill plus a location word` |
 | SRCH-2 | `tests/app/(public)/jobs/page.test.tsx`: `keeps the order the list arrives in, and restores every job when the search is cleared` |
 | SRCH-3 | `tests/app/(public)/jobs/page.test.tsx`: `shows the no-result state naming the search, then the list again when it is cleared` |
-| SRCH-4 | `tests/app/(portal)/open-jobs/page.test.tsx`: `sends the text to the server once typing pauses and goes back to page 1`; `drops the search term when the box is cleared` |
+| SRCH-4 | `tests/app/(portal)/open-jobs/page.test.tsx`: `sends the text to the server once typing pauses, from the first page`; `drops the search term when the box is cleared` |
 | SRCH-5 | `tests/app/(portal)/open-jobs/page.test.tsx`: `shows the skills of each job and a no-result state naming the search` |
 | SRCH-6 | cn-recruitment `recruitment/api/v1/test_policy.py::TestOpeningSearch` (no bench). The Guest method itself is not run in a test that needs a bench: UNVERIFIED |
 | SRCH-7 | cn-recruitment `recruitment/api/v1/test_policy.py::TestOpeningSearch::test_skills_are_part_of_the_public_list_fields` (field list only). The query over `Job Requisition Skill` is exercised only by the local run recorded on PWHR-3058: UNVERIFIED in the suite |

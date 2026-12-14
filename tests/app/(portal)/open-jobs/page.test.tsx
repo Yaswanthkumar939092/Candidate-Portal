@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup as cleanupRender, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import OpenJobsPage from "@/app/(portal)/open-jobs/page";
 import { useAuth } from "@/lib/contexts/auth-context";
-import { useJobOpening, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
+import { useInfiniteJobOpenings, useOpenJobFilters } from "@/lib/hooks/useJobOpening";
 import { useGetSavedJobs, useToggleSavedJob } from "@/lib/hooks/useSavedJobs";
 import { toast } from "sonner";
 import React from "react";
@@ -25,7 +25,7 @@ vi.mock("@/lib/contexts/auth-context", () => ({
 
 // Mock hooks
 vi.mock("@/lib/hooks/useJobOpening", () => ({
-  useJobOpening: vi.fn(),
+  useInfiniteJobOpenings: vi.fn(),
   useOpenJobFilters: vi.fn(() => ({ data: undefined })),
 }));
 
@@ -55,6 +55,42 @@ vi.mock("sonner", () => ({
   },
 }));
 
+// The plain list is an infinite query (RM-15): one server page per entry of `pages`.
+type ListPage = { columns?: unknown[]; openings: Record<string, unknown>[]; pagination?: Record<string, unknown> };
+const fetchNextPage = vi.fn();
+function mockList(pages: ListPage | ListPage[], extra: Record<string, unknown> = {}) {
+  const list = Array.isArray(pages) ? pages : [pages];
+  vi.mocked(useInfiniteJobOpenings).mockReturnValue({
+    data: { pages: list, pageParams: list.map((_, i) => i + 1) },
+    isLoading: false,
+    hasNextPage: false,
+    isFetchingNextPage: false,
+    fetchNextPage,
+    ...extra,
+  } as any);
+}
+
+// jsdom has no IntersectionObserver: this one lets a test bring the end of the list into view.
+const observers: { callback: IntersectionObserverCallback; target?: Element }[] = [];
+class FakeIntersectionObserver {
+  entry: { callback: IntersectionObserverCallback; target?: Element };
+  constructor(callback: IntersectionObserverCallback) {
+    this.entry = { callback };
+    observers.push(this.entry);
+  }
+  observe(target: Element) { this.entry.target = target; }
+  disconnect() { const i = observers.indexOf(this.entry); if (i >= 0) observers.splice(i, 1); }
+  unobserve() {}
+  takeRecords() { return []; }
+}
+vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+const scrollToEnd = () =>
+  act(() => {
+    for (const o of [...observers]) {
+      if (o.target) o.callback([{ isIntersecting: true, target: o.target } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    }
+  });
+
 describe("OpenJobsPage - Saved Jobs", () => {
   const mockMutate = vi.fn();
 
@@ -66,8 +102,7 @@ describe("OpenJobsPage - Saved Jobs", () => {
       user: { email: "candidate@test.com" },
     } as any);
 
-    vi.mocked(useJobOpening).mockReturnValue({
-      data: {
+    mockList({
         columns: [
           { fieldname: "job_title", label: "Job Title", value_key: "job_title" },
           { fieldname: "company", label: "Company", value_key: "company" },
@@ -89,8 +124,7 @@ describe("OpenJobsPage - Saved Jobs", () => {
             saved: true,
           },
         ],
-      },
-    } as any);
+      });
 
     vi.mocked(useGetSavedJobs).mockReturnValue({
       data: { saved_job_openings: ["HR-OPN-1"] },
@@ -130,14 +164,12 @@ describe("OpenJobsPage - shared job link", () => {
     mockMatchConfig.mockReturnValue({ enabled: false });
     vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
-    vi.mocked(useJobOpening).mockReturnValue({
-      data: {
+    mockList({
         columns: [],
         openings: [
           { name: "HR-OPN-7", job_title: "Shared Role", company: "Test Corp", location: "Pune", description: "<p>JD</p>", status: "Open" },
         ],
-      },
-    } as any);
+      });
   });
 
   afterEach(() => window.history.pushState({}, "", "/"));
@@ -148,7 +180,7 @@ describe("OpenJobsPage - shared job link", () => {
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Shared Role")).toBeInTheDocument();
-    expect(vi.mocked(useJobOpening)).toHaveBeenCalledWith(expect.objectContaining({ searchTerm: "HR-OPN-7" }));
+    expect(vi.mocked(useInfiniteJobOpenings)).toHaveBeenCalledWith(expect.objectContaining({ searchTerm: "HR-OPN-7" }));
   });
 
   it("opens no dialog and runs no search without ?job=", () => {
@@ -156,7 +188,7 @@ describe("OpenJobsPage - shared job link", () => {
     render(<OpenJobsPage />);
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(vi.mocked(useJobOpening)).not.toHaveBeenCalledWith(expect.objectContaining({ searchTerm: "HR-OPN-7" }));
+    expect(vi.mocked(useInfiniteJobOpenings)).not.toHaveBeenCalledWith(expect.objectContaining({ searchTerm: "HR-OPN-7" }));
   });
 });
 
@@ -184,12 +216,10 @@ describe("OpenJobsPage - resume match (PWHR-3056)", () => {
     vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
     vi.mocked(useGetSavedJobs).mockReturnValue({ data: { saved_job_openings: [] }, isLoading: false } as any);
-    vi.mocked(useJobOpening).mockReturnValue({
-      data: {
+    mockList({
         columns: [],
         openings: [{ name: "HR-OPN-1", job_title: "Plain Order Job", company: "Test Corp", location: "Pune", status: "Open" }],
-      },
-    } as any);
+      });
   });
 
   afterEach(() => window.history.pushState({}, "", "/"));
@@ -296,12 +326,10 @@ describe("OpenJobsPage - match rows (RM-10..RM-14)", () => {
     vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
     vi.mocked(useGetSavedJobs).mockReturnValue({ data: { saved_job_openings: [] }, isLoading: false } as any);
-    vi.mocked(useJobOpening).mockReturnValue({
-      data: {
+    mockList({
         columns: [],
         openings: [{ name: "HR-OPN-1", job_title: "Plain Order Job", company: "Test Corp", location: "Pune", status: "Open" }],
-      },
-    } as any);
+      });
   });
 
   const dropWith = async (rows: unknown[], firstTitle: string) => {
@@ -313,9 +341,12 @@ describe("OpenJobsPage - match rows (RM-10..RM-14)", () => {
     await screen.findByText(firstTitle);
   };
 
-  it("lays the ranked jobs out as one row per line and keeps the plain list a grid", async () => {
+  it("lays out the plain list and the ranked list as one row per line", async () => {
     render(<OpenJobsPage />);
-    expect(screen.getByTestId("job-list")).toHaveAttribute("data-layout", "grid");
+    expect(screen.getByTestId("job-list")).toHaveAttribute("data-layout", "rows");
+    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["Plain Order Job"]);
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.queryByText("match with resume")).not.toBeInTheDocument();
     cleanupRender();
 
     await dropWith([scored("A", "Best Fit", 80, [], []), scored("B", "Next Fit", 40, [], [])], "Best Fit");
@@ -387,6 +418,136 @@ describe("OpenJobsPage - match rows (RM-10..RM-14)", () => {
     expect(within(panel).getByText("Jobs are ranked by how well your resume matches.")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: /Clear resume/ })).toBeInTheDocument();
   });
+
+  // RM-17
+  it("shows the plain row's chips, salary and applied mark", () => {
+    mockList({
+      columns: [],
+      openings: [
+        {
+          name: "HR-OPN-9", job_title: "Payroll Executive", company: "PhysicsWallah Limited", location: "B2G School – Kalburgi – KA",
+          department: "Tuition Center Floor Operations", employment_type: "Member", custom_salary: "5 - 7 LPA",
+          skills: ["Payroll"], applied: true, status: "Open",
+        },
+      ],
+    });
+    render(<OpenJobsPage />);
+    const row = rowOf("Payroll Executive");
+    for (const text of ["PhysicsWallah Limited", "B2G School – Kalburgi – KA", "Tuition Center Floor Operations", "Member", "Payroll", "Applied"]) {
+      expect(within(row).getByText(text)).toBeInTheDocument();
+    }
+    expect(within(row).getByText(/5 - 7 LPA/)).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Bookmark job" })).toBeInTheDocument();
+  });
+
+  // RM-9
+  it("offers no bookmark on a ranked row", async () => {
+    await dropWith([scored("A", "Best Fit", 80, [], [])], "Best Fit");
+    expect(within(rowOf("Best Fit")).queryByRole("button", { name: /bookmark/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("OpenJobsPage - loading on scroll (RM-15..RM-18)", () => {
+  const job = (n: number) => ({ name: `HR-OPN-${n}`, job_title: `Job ${n}`, company: "Acme", location: "Pune", status: "Open" });
+  const page = (from: number, to: number, pageNo: number, hasMore: boolean, total = 30) => ({
+    columns: [],
+    openings: Array.from({ length: to - from + 1 }, (_, i) => job(from + i)),
+    pagination: { total, page: pageNo, limit: 12, total_pages: Math.ceil(total / 12), has_more: hasMore },
+  });
+  const titles = () => screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMatchConfig.mockReturnValue({ enabled: false });
+    vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
+    vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
+    vi.mocked(useOpenJobFilters).mockReturnValue({ data: undefined } as any);
+  });
+
+  it("has no pager", () => {
+    mockList(page(1, 12, 1, true), { hasNextPage: true });
+    render(<OpenJobsPage />);
+    expect(screen.queryByRole("button", { name: /Next/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Previous/ })).not.toBeInTheDocument();
+  });
+
+  it("asks for the next page when the end of the list comes into view", () => {
+    mockList(page(1, 12, 1, true), { hasNextPage: true });
+    render(<OpenJobsPage />);
+    expect(fetchNextPage).not.toHaveBeenCalled();
+    scrollToEnd();
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds the next page below the first and shows a loading line while it comes", () => {
+    mockList([page(1, 12, 1, true), page(13, 24, 2, true)], { hasNextPage: true, isFetchingNextPage: true });
+    render(<OpenJobsPage />);
+    expect(titles()).toHaveLength(24);
+    expect(titles()[12]).toBe("Job 13");
+    expect(screen.getByText("Loading more jobs…")).toBeInTheDocument();
+  });
+
+  it("does not ask again while a page is on its way", () => {
+    mockList(page(1, 12, 1, true), { hasNextPage: true, isFetchingNextPage: true });
+    render(<OpenJobsPage />);
+    scrollToEnd();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  it("stops when the server has no more pages", () => {
+    mockList([page(1, 12, 1, true), page(13, 14, 2, false, 14)], { hasNextPage: false });
+    render(<OpenJobsPage />);
+    scrollToEnd();
+    expect(fetchNextPage).not.toHaveBeenCalled();
+    expect(titles()).toHaveLength(14);
+  });
+
+  it("shows a job that comes back on two pages once", () => {
+    mockList([page(1, 12, 1, true), page(12, 20, 2, false, 20)]);
+    render(<OpenJobsPage />);
+    expect(titles().filter((t) => t === "Job 12")).toHaveLength(1);
+    expect(titles()).toHaveLength(20);
+  });
+
+  // RM-18
+  it("counts the jobs of the plain list", () => {
+    mockList(page(1, 12, 1, true), { hasNextPage: true });
+    render(<OpenJobsPage />);
+    expect(screen.getByText("30 jobs")).toBeInTheDocument();
+  });
+
+  // RM-16
+  it("shows the next rows of the ranked list without calling the server", async () => {
+    mockMatchConfig.mockReturnValue({ enabled: true, accepted_extensions: ["pdf"], max_mb: 5, min_percent: 0 });
+    mockList(page(1, 12, 1, true), { hasNextPage: true });
+    const ranked = Array.from({ length: 14 }, (_, i) => ROW(`R${i + 1}`, `Ranked ${i + 1}`, 90 - i));
+    mockMatchMutate.mockImplementation((_file: File, opts: { onSuccess: (r: unknown) => void }) =>
+      opts.onSuccess({ openings: ranked, missing: [], total: ranked.length }),
+    );
+    render(<OpenJobsPage />);
+    fireEvent.change(screen.getByTestId("match-resume-input"), {
+      target: { files: [new File(["%PDF-1.4 x"], "cv.pdf", { type: "application/pdf" })] },
+    });
+    await screen.findByText("Ranked 1");
+    expect(titles()).toHaveLength(12);
+    scrollToEnd();
+    expect(titles()).toHaveLength(14);
+    expect(titles().at(-1)).toBe("Ranked 14");
+    expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+
+  // RM-17
+  it("offers a Show more jobs button without IntersectionObserver", () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    try {
+      mockList(page(1, 12, 1, true), { hasNextPage: true });
+      render(<OpenJobsPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Show more jobs" }));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.stubGlobal("IntersectionObserver", FakeIntersectionObserver);
+    }
+  });
 });
 
 describe("OpenJobsPage - resume parked on the public page (OPS-1018)", () => {
@@ -396,7 +557,7 @@ describe("OpenJobsPage - resume parked on the public page (OPS-1018)", () => {
     vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
     vi.mocked(useGetSavedJobs).mockReturnValue({ data: { saved_job_openings: [] }, isLoading: false } as any);
-    vi.mocked(useJobOpening).mockReturnValue({ data: { columns: [], openings: [] } } as any);
+    mockList({ columns: [], openings: [] });
   });
 
   afterEach(() => window.history.pushState({}, "", "/"));
@@ -434,7 +595,6 @@ describe("OpenJobsPage - resume parked on the public page (OPS-1018)", () => {
 
 
 describe("OpenJobsPage - search (PWHR-3058)", () => {
-  // A full page, so the pager lets the candidate go to page 2 (`handlePageChange`).
   const rows = Array.from({ length: 6 }, (_, i) => ({
     name: `HR-OPN-${i + 1}`, job_title: `Backend Developer ${i + 1}`, company: "Acme", location: "Pune",
     skills: i === 0 ? ["Python", "Django"] : [], status: "Open",
@@ -446,22 +606,21 @@ describe("OpenJobsPage - search (PWHR-3058)", () => {
     window.history.pushState({}, "", "/open-jobs");
     vi.mocked(useAuth).mockReturnValue({ user: { email: "candidate@test.com" } } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
-    vi.mocked(useJobOpening).mockReturnValue({ data: { columns: [], openings: rows, pagination: { total_pages: 3 } } } as any);
+    mockList({ columns: [], openings: rows, pagination: { total: 6, page: 1, total_pages: 1, has_more: false } });
   });
   afterEach(() => vi.useRealTimers());
 
-  const lastArgs = () => vi.mocked(useJobOpening).mock.calls.at(-1)![0];
+  const lastArgs = () => vi.mocked(useInfiniteJobOpenings).mock.calls.at(-1)![0];
   const type = (value: string) => fireEvent.change(screen.getByRole("searchbox", { name: "Search jobs" }), { target: { value } });
 
-  it("sends the text to the server once typing pauses and goes back to page 1", () => {
+  // The list is keyed on the search, so a new search is a new list read from its first page (RM-15).
+  it("sends the text to the server once typing pauses, from the first page", () => {
     render(<OpenJobsPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Next ›" }));
-    expect(lastArgs()).toMatchObject({ page: 2, searchTerm: undefined });
-
     type("django");
-    expect(lastArgs()).toMatchObject({ page: 2, searchTerm: undefined });
+    expect(lastArgs()).toMatchObject({ searchTerm: undefined });
     act(() => void vi.advanceTimersByTime(400));
-    expect(lastArgs()).toMatchObject({ page: 1, searchTerm: "django" });
+    expect(lastArgs()).toMatchObject({ searchTerm: "django" });
+    expect(lastArgs()).not.toHaveProperty("page");
   });
 
   it("drops the search term when the box is cleared", () => {
@@ -470,14 +629,14 @@ describe("OpenJobsPage - search (PWHR-3058)", () => {
     act(() => void vi.advanceTimersByTime(400));
     type("");
     act(() => void vi.advanceTimersByTime(400));
-    expect(lastArgs()).toMatchObject({ page: 1, searchTerm: undefined });
+    expect(lastArgs()).toMatchObject({ searchTerm: undefined });
   });
 
   it("shows the skills of each job and a no-result state naming the search", () => {
     const { rerender } = render(<OpenJobsPage />);
     expect(screen.getByText("Django")).toBeInTheDocument();
 
-    vi.mocked(useJobOpening).mockReturnValue({ data: { columns: [], openings: [], pagination: { total_pages: 1 } } } as any);
+    mockList({ columns: [], openings: [], pagination: { total_pages: 1 } });
     type("kubernetes");
     act(() => void vi.advanceTimersByTime(400));
     rerender(<OpenJobsPage />);
@@ -501,38 +660,35 @@ describe("OpenJobsPage - location and skills filters (PWHR-3057)", () => {
     vi.mocked(useGetSavedJobs).mockReturnValue({ data: [] } as any);
     vi.mocked(useToggleSavedJob).mockReturnValue({ mutate: vi.fn() } as any);
     vi.mocked(useOpenJobFilters).mockReturnValue({ data: options } as any);
-    vi.mocked(useJobOpening).mockReturnValue({
-      data: {
-        columns: [],
-        openings: [{ name: "HR-OPN-1", job_title: "Developer Job", company: "Test Corp", location: "Pune" }],
-        pagination: { total: 1, page: 1, limit: 6, total_pages: 1, has_more: false },
-      },
-      isLoading: false,
-    } as any);
+    mockList({
+      columns: [],
+      openings: [{ name: "HR-OPN-1", job_title: "Developer Job", company: "Test Corp", location: "Pune" }],
+      pagination: { total: 1, page: 1, limit: 12, total_pages: 1, has_more: false },
+    });
   });
 
   // OJF-4 (docs/spec/features/open-jobs-location-skill-filters.md)
   it("passes the chosen location to the list and asks for the states of that country", () => {
     render(<OpenJobsPage />);
-    expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(expect.objectContaining({ filters: {} }));
+    expect(vi.mocked(useInfiniteJobOpenings)).toHaveBeenLastCalledWith(expect.objectContaining({ filters: {} }));
     fireEvent.change(screen.getByLabelText("Country"), { target: { value: "India" } });
-    expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(
+    expect(vi.mocked(useInfiniteJobOpenings)).toHaveBeenLastCalledWith(
       expect.objectContaining({ filters: { country: "India", state: undefined, city: undefined } }),
     );
     expect(vi.mocked(useOpenJobFilters)).toHaveBeenLastCalledWith(expect.objectContaining({ country: "India" }));
   });
 
   // OJF-9 (docs/spec/features/open-jobs-location-skill-filters.md)
-  it("returns to page 1 and keeps the search text when a filter changes", async () => {
+  it("starts the list again and keeps the search text when a filter changes", async () => {
     render(<OpenJobsPage />);
     fireEvent.change(screen.getByPlaceholderText(/Search by job title/), { target: { value: "dev" } });
     await waitFor(() =>
-      expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(expect.objectContaining({ searchTerm: "dev" })),
+      expect(vi.mocked(useInfiniteJobOpenings)).toHaveBeenLastCalledWith(expect.objectContaining({ searchTerm: "dev" })),
     );
     fireEvent.click(screen.getByRole("button", { name: /Role \/ Skills/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Python" }));
-    expect(vi.mocked(useJobOpening)).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 1, searchTerm: "dev", filters: { skills: ["Python"] } }),
+    expect(vi.mocked(useInfiniteJobOpenings)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ searchTerm: "dev", filters: { skills: ["Python"] } }),
     );
   });
 

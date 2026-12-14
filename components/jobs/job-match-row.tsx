@@ -1,23 +1,41 @@
 "use client";
 
-import { Briefcase, Building2, Check, CheckCircle2, Clock, Info, MapPin } from "lucide-react";
+import {
+  Bookmark,
+  BookmarkCheck,
+  Briefcase,
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  IndianRupee,
+  Info,
+  Loader2,
+  MapPin,
+} from "lucide-react";
+import { SalaryDisplay } from "@/components/ui/amount";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isMatchedSkill, matchTier, type MatchedJob, type MatchTier } from "@/lib/careers/resume-match";
 
 /**
- * One job on the resume-ranked Open Jobs list (docs/spec/features/open-jobs-resume-match.md,
- * RM-10..RM-13): a full-width row with the match block on the right. Everything shown comes
- * from the server's match answer; nothing is scored here.
+ * One job on the Open Jobs list (docs/spec/features/open-jobs-resume-match.md, RM-10..RM-13,
+ * RM-17): a full-width row. With a resume matched it has the match block on the right; everything
+ * in that block comes from the server's match answer, nothing is scored here. Without one it has
+ * no match block and may offer the bookmark.
  */
 interface JobMatchRowProps {
   job: MatchedJob;
-  /** Label + value chips (company, location, department, employment type). */
+  /** Label + value chips (company, location, department, employment type, salary). */
   columnFields?: Array<{ label: string; value: string }>;
   /** The server's first-ranked job (RM-12). */
   bestMatch?: boolean;
   onViewDetails?: () => void;
+  /** Plain list only (RM-9): unset, no bookmark is offered. */
+  onBookmark?: () => void;
+  isBookmarked?: boolean;
+  isBookmarkPending?: boolean;
 }
 
 const CHIP_ICONS: Record<string, React.ElementType> = {
@@ -25,6 +43,7 @@ const CHIP_ICONS: Record<string, React.ElementType> = {
   Location: MapPin,
   Department: Briefcase,
   "Employment Type": Clock,
+  Salary: IndianRupee,
 };
 
 const TIER_TEXT: Record<MatchTier, string> = {
@@ -39,7 +58,15 @@ const TIER_BAR: Record<MatchTier, string> = {
   low: "bg-muted-foreground/50",
 };
 
-export function JobMatchRow({ job, columnFields, bestMatch = false, onViewDetails }: JobMatchRowProps) {
+export function JobMatchRow({
+  job,
+  columnFields,
+  bestMatch = false,
+  onViewDetails,
+  onBookmark,
+  isBookmarked = false,
+  isBookmarkPending = false,
+}: JobMatchRowProps) {
   const showMatch = job.matchShown ?? job.matchPercentage > 0;
   const percentage = Math.max(0, Math.min(100, Math.round(job.matchPercentage)));
   const tier = matchTier(percentage);
@@ -73,7 +100,7 @@ export function JobMatchRow({ job, columnFields, bestMatch = false, onViewDetail
                   className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
                 >
                   <Icon className="h-3 w-3" aria-hidden="true" />
-                  {field.value}
+                  {field.label === "Salary" ? <SalaryDisplay value={field.value} /> : field.value}
                 </span>
               );
             })}
@@ -135,6 +162,23 @@ export function JobMatchRow({ job, columnFields, bestMatch = false, onViewDetail
           <Button size="sm" onClick={() => onViewDetails?.()}>
             View Details
           </Button>
+          {onBookmark && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              disabled={isBookmarkPending}
+              onClick={() => onBookmark()}
+              aria-label={isBookmarked ? "Remove bookmark" : "Bookmark job"}
+            >
+              {isBookmarkPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isBookmarked ? (
+                <BookmarkCheck className="h-4 w-4 text-primary" />
+              ) : (
+                <Bookmark className="h-4 w-4" />
+              )}
+            </Button>
+          )}
         </div>
       </div>
     </article>

@@ -47,7 +47,7 @@ Backend methods used (both guest GET, added to the `/backend` allowlist in `app/
 | OJF-5 | `tests/lib/careers/open-job-filters.test.ts` (`selects several skills in the order chosen ...`); `tests/components/jobs/open-jobs-filters.test.tsx` (`multi-select: ticking a second skill keeps the first`) |
 | OJF-7 | `tests/components/jobs/open-jobs-filters.test.tsx` (`draws only the filters the site switched on ...`) |
 | OJF-8 | `tests/components/jobs/open-jobs-filters.test.tsx` (`Clear filters appears only with a filter chosen ...`) |
-| OJF-9 | `tests/app/(portal)/open-jobs/page.test.tsx` (`returns to page 1 and keeps the search text ...`) |
+| OJF-9 | `tests/app/(portal)/open-jobs/page.test.tsx` (`starts the list again and keeps the search text ...`) |
 | OJF-10 | `tests/app/(portal)/open-jobs/page.test.tsx` (`keeps the filter bar mounted and cascading Country -> State -> City after a resume drop ...`); `tests/lib/hooks/useJobOpening.test.tsx` (`keeps previous filter options on screen while choices for a new Country or State load`) |
 | OJF-1, OJF-2, OJF-6 | Held by construction (no option list in the portal; the component returns null when both flags are off, covered by OJF-7; the card fallback is one expression in the page). Not separately tested. |
 
