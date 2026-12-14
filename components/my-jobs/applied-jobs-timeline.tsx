@@ -150,6 +150,20 @@ function ApplicationStageBadge({
   )
 }
 
+/**
+ * One React key per card (docs/spec/features/my-jobs-applied-list.md, APL-1). The id is the
+ * backend receipt, which is the same for two applications of one candidate to one opening; a
+ * repeated id gets "#2", "#3"... in list order, while a unique id stays the key as it is.
+ */
+function cardKeys(ids: string[]): string[] {
+  const seen = new Map<string, number>()
+  return ids.map((id) => {
+    const count = (seen.get(id) ?? 0) + 1
+    seen.set(id, count)
+    return count === 1 ? id : `${id}#${count}`
+  })
+}
+
 // ─────────────────────────────────────────────
 // Main Component
 // ─────────────────────────────────────────────
@@ -160,15 +174,16 @@ export function AppliedJobsTimeline({
   className,
 }: AppliedJobsTimelineProps) {
   const [selectedApplication, setSelectedApplication] = React.useState<string | null>(null)
+  const keys = React.useMemo(() => cardKeys(applications.map((app) => app.id)), [applications])
 
   return (
     <div className={cn("space-y-4", className)}>
-      {applications.map((app) => {
+      {applications.map((app, index) => {
         const stage = mapFlagsToStage(app.flags)
         const flags = visibleFlags(app.flags)
         const { designation, company, location, experience_range, employment_type } = app.job
         return (
-          <Card key={app.id} className="shadow-sm">
+          <Card key={keys[index]} className="shadow-sm">
             <CardContent className="space-y-5">
               {/* ── Header ── */}
               <div className="flex items-start justify-between gap-2">
