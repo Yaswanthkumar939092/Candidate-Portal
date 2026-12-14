@@ -270,4 +270,54 @@ describe("AppliedJobsTimeline", () => {
       expect(screen.getByText("San Francisco, CA - Remote (50/50)")).toBeTruthy()
     })
   })
+
+  // docs/spec/features/my-jobs-applied-list.md#apl-1, #apl-2
+  describe("Applications that share a receipt (APL-1, APL-2)", () => {
+    // Two Job Applicants of one candidate for one opening: the backend gives both the same receipt.
+    const pair = [
+      {
+        ...mockApplication,
+        id: "APP-SAME",
+        status: "Accepted",
+        flags: [
+          { status: "Open", flag: true, date: "2026-11-01" },
+          { status: "Replied", flag: true, date: null },
+          { status: "Accepted", flag: true, date: null },
+          { status: "Rejected", flag: false, date: null },
+        ],
+      },
+      {
+        ...mockApplication,
+        id: "APP-SAME",
+        status: "Received",
+        flags: [
+          { status: "Open", flag: true, date: "2026-12-01" },
+          { status: "Replied", flag: false, date: null },
+          { status: "Accepted", flag: false, date: null },
+          { status: "Rejected", flag: false, date: null },
+        ],
+      },
+    ]
+
+    it("draws two applications that share a receipt once each, with no duplicate-key warning", () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+      try {
+        renderTimeline(pair)
+        const duplicateKey = errors.mock.calls.some((args) => args.some((a) => String(a).includes("same key")))
+        expect(duplicateKey).toBe(false)
+        expect(screen.getAllByText("Senior Frontend Developer")).toHaveLength(2)
+      } finally {
+        errors.mockRestore()
+      }
+    })
+
+    it("each keeps its own status", () => {
+      const { container } = renderTimeline(pair)
+      const cards = Array.from(container.querySelectorAll('[data-slot="card"]'))
+      expect(cards).toHaveLength(2)
+      expect(cards[0].textContent).toContain("Offered")
+      expect(cards[1].textContent).not.toContain("Offered")
+    })
+  })
 })
+
