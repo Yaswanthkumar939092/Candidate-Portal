@@ -89,6 +89,9 @@ export interface ApplicationField {
   digits?: number;
   /** Mask in Review from Job Applicant Profile Settings: 1 = show only the last 4 characters (JAF-4). */
   mask?: number;
+  /** Date of Birth only: the opening's minimum age and the latest allowed date (MA-1). */
+  minimum_age?: number;
+  max_date?: string;
   value?: string;
   table_fields?: any[];
   columns?: any[];

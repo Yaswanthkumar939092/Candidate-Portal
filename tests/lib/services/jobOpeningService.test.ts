@@ -228,7 +228,10 @@ describe("JobOpening Services", () => {
           section_label: "Details",
           min_value: 0,
           digits: 0,
-          mask: 0
+          mask: 0,
+          // No minimum age rule from an older server (MA-1)
+          minimum_age: 0,
+          max_date: undefined
         }
       ]);
       expect(FrappeAPI.get).toHaveBeenCalledWith("recruitment.api.v1.candidate.get_application_fields", {

@@ -249,6 +249,9 @@ export const jobApplicationService = {
         min_value: Number(field.min_value) || 0,
         digits: Number(field.digits) || 0,
         mask: field.mask ? 1 : 0,
+        // Date of Birth: the opening's minimum age, from its Employment Type (MA-1).
+        minimum_age: Number(field.minimum_age) || 0,
+        max_date: field.max_date || undefined,
       }));
 
       return { fields };
