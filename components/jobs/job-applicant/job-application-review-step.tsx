@@ -9,6 +9,16 @@ import {
   ChevronDown,
   AlertCircle,
   Info,
+  Briefcase,
+  Calendar,
+  Check,
+  FileText,
+  GraduationCap,
+  IndianRupee,
+  MapPin,
+  Star,
+  User,
+  type LucideIcon,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -30,10 +40,23 @@ import {
 } from "@/lib/validation/onboarding-schemas";
 import { validateJobAppField } from "@/lib/validation/job-application-validation";
 import {
-  buildReviewSummary,
+  buildReviewChips,
   formatFieldValue,
   formatStepLabel,
+  reviewStepIcon,
+  type ReviewStepIcon,
 } from "@/lib/utils/job-application-display";
+
+const STEP_ICONS: Record<ReviewStepIcon, LucideIcon> = {
+  education: GraduationCap,
+  work: Briefcase,
+  address: MapPin,
+  salary: IndianRupee,
+  rating: Star,
+  calendar: Calendar,
+  user: User,
+  document: FileText,
+};
 
 interface JobApplicationReviewStepProps {
   completedSteps: Set<string>;
@@ -104,21 +127,28 @@ export function JobApplicationReviewStep({
     return { missing, invalid };
   };
 
-  const stepsWithMissingFields = tabs
-    .map((tab: any, idx: number) => {
-      const rawKey = tab.tab || `Step ${idx + 1}`;
-      const key = rawKey.toLowerCase().replace(/\s+/g, "_");
-      const { missing, invalid } = getStepProblems(tab, key);
-      return { tab, originalIdx: idx, key, missing, invalid };
-    })
-    .filter(({ missing, invalid }) => missing.length > 0 || invalid.length > 0);
+  const stepChecks = tabs.map((tab: any, idx: number) => {
+    const rawKey = tab.tab || `Step ${idx + 1}`;
+    const key = rawKey.toLowerCase().replace(/\s+/g, "_");
+    const { missing, invalid } = getStepProblems(tab, key);
+    return { tab, originalIdx: idx, key, missing, invalid };
+  });
+  const stepsWithMissingFields = stepChecks.filter(
+    ({ missing, invalid }: { missing: string[]; invalid: string[] }) => missing.length > 0 || invalid.length > 0,
+  );
+  // RV-1, RV-2: complete means the same check that blocks Submit, so the count and the red box agree.
+  const incompleteKeys = new Set(stepsWithMissingFields.map(({ key }: { key: string }) => key));
+  const completeCount = stepChecks.length - stepsWithMissingFields.length;
+  const progressLabel = `${completeCount} of ${stepChecks.length} sections complete`;
 
   // Original wording unless a filled field breaks a rule, so the message matches what is listed.
   const problemHeadline = stepsWithMissingFields.some(({ invalid }: { invalid: string[] }) => invalid.length > 0)
     ? "Please complete or correct these fields before submitting."
     : "Please complete all required fields before submitting.";
 
-  const shouldShowErrorBox = stepsWithMissingFields.length > 0 && (!isCampus || showValidationErrors);
+  // Campus applications keep problems quiet until the candidate tries to submit (RV-7).
+  const revealProblems = !isCampus || showValidationErrors;
+  const shouldShowErrorBox = stepsWithMissingFields.length > 0 && revealProblems;
 
   const toggleSection = (key: string) => {
     setExpandedSection(expandedSection === key ? null : key);
@@ -183,10 +213,30 @@ export function JobApplicationReviewStep({
   return (
     <div className="space-y-8">
       <section>
-        <h3 className="text-base font-bold text-foreground">
-          Review All Details
-        </h3>
-        <Separator className="mt-2 mb-4" />
+        <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold text-foreground">Review all details</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Check everything below before you submit. Open any section to edit it.
+            </p>
+          </div>
+          <div className="w-full shrink-0 sm:w-48">
+            <p className="text-sm font-semibold text-foreground">{progressLabel}</p>
+            <div
+              role="progressbar"
+              aria-label={progressLabel}
+              aria-valuemin={0}
+              aria-valuemax={stepChecks.length}
+              aria-valuenow={completeCount}
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted"
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-[width]"
+                style={{ width: `${stepChecks.length ? (completeCount / stepChecks.length) * 100 : 0}%` }}
+              />
+            </div>
+          </div>
+        </div>
 
         {!isCampus && shouldShowErrorBox && (
           <div className="mb-4 flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
@@ -212,38 +262,80 @@ export function JobApplicationReviewStep({
           </div>
         )}
 
-        <div className="divide-y divide-border rounded-lg border border-border bg-white dark:bg-card">
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-white shadow-sm dark:bg-card">
           {tabs.map((tab: any, idx: number) => {
             const rawKey = tab.tab || `Step ${idx + 1}`;
             const key = rawKey.toLowerCase().replace(/\s+/g, "_");
             const isExpanded = expandedSection === key;
             const data = stepData[key];
 
-            const summary = buildReviewSummary(
+            const { chips, filled } = buildReviewChips(
               tab.sections.flatMap((sec: any) => sec.fields),
               data,
             );
+            const title = formatStepLabel(tab.tab) || `Step ${idx + 1}`;
+            const complete = !incompleteKeys.has(key);
+            const flagged = !complete && revealProblems;
+            const iconName = reviewStepIcon(title);
+            const StepIcon = STEP_ICONS[iconName];
 
             return (
               <div key={key}>
-                {/* Title and summary are separate lines on narrow screens and share the row from
-                    `sm` up; the title wraps and is never pushed out by the summary (JAF-5). */}
+                {/* Title and chips are separate lines on narrow screens and share the row from
+                    `sm` up; the title wraps and is never pushed out by the chips (RV-6). */}
                 <button
                   type="button"
                   onClick={() => toggleSection(key)}
                   aria-expanded={isExpanded}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50"
+                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 sm:gap-4 sm:px-5"
                 >
-                  <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                    <span data-testid="review-row-title" className="min-w-0 break-words text-[15px] font-bold text-foreground">
-                      {formatStepLabel(tab.tab) || `Step ${idx + 1}`}
+                  <span
+                    data-icon={iconName}
+                    aria-hidden="true"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                  >
+                    <StepIcon className="h-5 w-5" />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <span data-testid="review-row-title" className="min-w-0 break-words text-[15px] font-semibold text-foreground">
+                      {title}
                     </span>
-                    {summary && (
-                      <span data-testid="review-row-summary" className="min-w-0 truncate text-xs text-muted-foreground sm:max-w-[60%] sm:text-right">
-                        {summary}
-                      </span>
-                    )}
+                    <span data-testid="review-row-chips" className="flex min-w-0 flex-wrap gap-1.5 sm:max-w-[65%] sm:justify-end">
+                      {chips.map((chip, i) => (
+                        <span
+                          key={i}
+                          title={chip}
+                          className={cn(
+                            "max-w-[16rem] truncate rounded-full px-2.5 py-0.5 text-xs",
+                            !filled && flagged
+                              ? "bg-amber-100 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                              : "bg-muted text-muted-foreground",
+                          )}
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </span>
                   </div>
+                  {complete && (
+                    <span
+                      role="img"
+                      aria-label="Complete"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300"
+                    >
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                    </span>
+                  )}
+                  {flagged && (
+                    <span
+                      role="img"
+                      aria-label="Needs attention"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-700 dark:bg-amber-900/40 dark:text-amber-200"
+                    >
+                      !
+                    </span>
+                  )}
+                  {!complete && !flagged && <span aria-hidden="true" className="h-6 w-6 shrink-0" />}
                   <ChevronDown
                     className={cn(
                       "h-4 w-4 shrink-0 text-muted-foreground transition-transform",

@@ -1,9 +1,10 @@
 /**
- * How job-application values are shown back to the candidate: step names and
- * the one-line summary of a review row. Display only — nothing here changes
+ * How job-application values are shown back to the candidate: step names, the
+ * summary chips of a review row and its icon. Display only — nothing here changes
  * the values that are saved or submitted.
  *
- * Spec: docs/spec/features/job-application-form-fixes.md (JAF-3, JAF-4).
+ * Spec: docs/spec/features/job-application-form-fixes.md (JAF-3, JAF-4),
+ * docs/spec/features/job-application-review-cards.md (RV-3, RV-4).
  */
 import { formatDateDDMMYYYY, formatIndianAmount, isMonetaryField } from "@/lib/utils";
 
@@ -71,13 +72,14 @@ export function formatFieldValue(field: DisplayField, value: unknown, { mask = f
 const SKIPPED_TYPES = new Set(["Table", "Table MultiSelect", "Attach", "Attach Image", "Check", "Section Break", "Column Break", "Tab Break", "HTML", "Button"]);
 
 /**
- * The summary of a review row: up to three filled values in form order, joined
- * by " · ". A table step summarises its rows; an empty step says so.
+ * The summary of a review row as chips (RV-4): up to three filled values in
+ * form order, formatted as in JAF-4. A table step summarises its rows; an
+ * empty step says so. `filled` is false for "Not filled" and an empty table.
  */
-export function buildReviewSummary(
+export function buildReviewChips(
   fields: Array<DisplayField & { child_fields?: unknown }>,
   data: Record<string, unknown> | undefined,
-): string {
+): { chips: string[]; filled: boolean } {
   const values = data || {};
   const visible = fields.filter((f) => !f.hidden);
 
@@ -86,13 +88,35 @@ export function buildReviewSummary(
     .map((f) => formatFieldValue(f, values[f.fieldname], { mask: true }))
     .filter(Boolean)
     .slice(0, 3);
-  if (parts.length > 0) return parts.join(" · ");
+  if (parts.length > 0) return { chips: parts, filled: true };
 
   const table = visible.find((f) => f.fieldtype === "Table");
   if (table) {
     const rows = values[table.fieldname];
     const label = table.label || formatStepLabel(table.fieldname);
-    return Array.isArray(rows) && rows.length > 0 ? `${rows.length} ${label} Added` : `No ${label} Added`;
+    return Array.isArray(rows) && rows.length > 0
+      ? { chips: [`${rows.length} ${label} added`], filled: true }
+      : { chips: [`No ${label} added`], filled: false };
   }
-  return "Not filled";
+  return { chips: ["Not filled"], filled: false };
+}
+
+export type ReviewStepIcon = "education" | "work" | "address" | "salary" | "rating" | "calendar" | "user" | "document";
+
+// First match wins (RV-3). Step titles come from the Job Applicant layout, so only the icon
+// follows these words; an unknown title gets the document icon and works the same.
+const STEP_ICON_RULES: Array<[RegExp, ReviewStepIcon]> = [
+  [/\b(education|qualification)/i, "education"],
+  [/\b(professional|experience|employment|work)/i, "work"],
+  [/\b(address|location)/i, "address"],
+  [/\b(salary|ctc|compensation)/i, "salary"],
+  [/\b(source|rating|referr?al)/i, "rating"],
+  [/\bbasic information\b|\bbirth/i, "calendar"],
+  [/\bbasic details\b|\b(contact|profile)/i, "user"],
+];
+
+/** Which icon a review row shows for its step title (RV-3). Decoration only. */
+export function reviewStepIcon(title: string | null | undefined): ReviewStepIcon {
+  const text = title ?? "";
+  return STEP_ICON_RULES.find(([rule]) => rule.test(text))?.[1] ?? "document";
 }

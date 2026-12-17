@@ -1,10 +1,11 @@
-// Spec: JAF-3, JAF-4 (docs/spec/features/job-application-form-fixes.md#jaf-3)
+// Spec: JAF-3, JAF-4 (docs/spec/features/job-application-form-fixes.md#jaf-3); RV-3, RV-4 (docs/spec/features/job-application-review-cards.md)
 import { describe, expect, it } from "vitest";
 import {
-  buildReviewSummary,
+  buildReviewChips,
   formatFieldValue,
   formatStepLabel,
   maskValue,
+  reviewStepIcon,
 } from "@/lib/utils/job-application-display";
 
 describe("formatStepLabel", () => {
@@ -50,7 +51,10 @@ describe("formatFieldValue", () => {
   });
 });
 
-describe("buildReviewSummary", () => {
+// The JAF-4 values, read as one line: the chips joined by " · ".
+const buildReviewSummary = (...args: Parameters<typeof buildReviewChips>) => buildReviewChips(...args).chips.join(" · ");
+
+describe("buildReviewChips: JAF-4 values", () => {
   const salary = [
     { fieldname: "custom_salary_currency", label: "Currency", fieldtype: "Link" },
     { fieldname: "custom_current_ctc", label: "Current CTC", fieldtype: "Data" },
@@ -85,12 +89,60 @@ describe("buildReviewSummary", () => {
 
   it("summarises a table step by its rows", () => {
     const fields = [{ fieldname: "custom_education", label: "Educational Qualification", fieldtype: "Table" }];
-    expect(buildReviewSummary(fields, { custom_education: [] })).toBe("No Educational Qualification Added");
-    expect(buildReviewSummary(fields, { custom_education: [{}, {}] })).toBe("2 Educational Qualification Added");
+    expect(buildReviewSummary(fields, { custom_education: [] })).toBe("No Educational Qualification added");
+    expect(buildReviewSummary(fields, { custom_education: [{}, {}] })).toBe("2 Educational Qualification added");
   });
 
   it("says when a step has nothing filled", () => {
     expect(buildReviewSummary(salary, {})).toBe("Not filled");
     expect(buildReviewSummary(salary, undefined)).toBe("Not filled");
+  });
+});
+
+describe("buildReviewChips", () => {
+  const salary = [
+    { fieldname: "custom_salary_currency", label: "Currency", fieldtype: "Link" },
+    { fieldname: "custom_current_ctc", label: "Current CTC", fieldtype: "Data" },
+    { fieldname: "custom_expected_ctc", label: "Expected CTC", fieldtype: "Data", mask: 0 },
+    { fieldname: "notes", label: "Notes", fieldtype: "Data" },
+  ];
+
+  it("gives up to three formatted values, one per chip", () => {
+    expect(buildReviewChips(salary, { custom_salary_currency: "INR", custom_current_ctc: "500000", custom_expected_ctc: "1000000", notes: "x" }))
+      .toEqual({ chips: ["INR", "₹5,00,000", "₹10,00,000"], filled: true });
+  });
+
+  it("gives one chip for a table step", () => {
+    const fields = [{ fieldname: "custom_education", label: "Educational Qualification", fieldtype: "Table" }];
+    expect(buildReviewChips(fields, { custom_education: [{}] })).toEqual({ chips: ["1 Educational Qualification added"], filled: true });
+    expect(buildReviewChips(fields, {})).toEqual({ chips: ["No Educational Qualification added"], filled: false });
+  });
+
+  it("says Not filled when nothing is filled", () => {
+    expect(buildReviewChips(salary, undefined)).toEqual({ chips: ["Not filled"], filled: false });
+  });
+});
+
+describe("reviewStepIcon", () => {
+  it.each([
+    ["Basic Details", "user"],
+    ["Education Details", "education"],
+    ["Professional Details", "work"],
+    ["Work History", "work"],
+    ["Address Information", "address"],
+    ["Salary Expectation", "salary"],
+    ["Current CTC", "salary"],
+    ["Source and Rating", "rating"],
+    ["Basic Information", "calendar"],
+    ["Date of Birth", "calendar"],
+    ["Contact", "user"],
+    ["Personal Details Emp Lead", "document"],
+    ["", "document"],
+  ])("%s -> %s", (title, icon) => {
+    expect(reviewStepIcon(title)).toBe(icon);
+  });
+
+  it("takes the first matching rule", () => {
+    expect(reviewStepIcon("Education and Work")).toBe("education");
   });
 });

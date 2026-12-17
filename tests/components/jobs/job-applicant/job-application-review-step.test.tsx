@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { JobApplicationReviewStep } from "@/components/jobs/job-applicant/job-application-review-step";
 import { useJobApp } from "@/lib/contexts/job-application-context";
@@ -193,9 +193,10 @@ describe("JobApplicationReviewStep", () => {
       screen.queryByText("Please complete all steps before submitting."),
     ).toBeNull();
 
-    // Verify summaries (values joined by " · ", JAF-4)
-    expect(screen.getByText("Jane Doe · jane@example.com")).toBeTruthy();
-    expect(screen.getByText("2 Experience Added")).toBeTruthy();
+    // Summaries as chips (JAF-4 values, RV-4)
+    expect(screen.getByText("Jane Doe")).toBeTruthy();
+    expect(screen.getByText("jane@example.com")).toBeTruthy();
+    expect(screen.getByText("2 Experience added")).toBeTruthy();
 
     // Expand Personal Info tab
     const personalInfoTabHeader = screen.getByRole("button", {
@@ -203,12 +204,12 @@ describe("JobApplicationReviewStep", () => {
     });
     fireEvent.click(personalInfoTabHeader);
 
-    // Expanded details visible
+    // Expanded details visible (the values also stay in the row's chips)
     expect(screen.getByText("Basic Information")).toBeTruthy();
     expect(screen.getByText("Full Name:")).toBeTruthy();
-    expect(screen.getByText("Jane Doe")).toBeTruthy();
+    expect(screen.getAllByText("Jane Doe")).toHaveLength(2);
     expect(screen.getByText("Email Address:")).toBeTruthy();
-    expect(screen.getByText("jane@example.com")).toBeTruthy();
+    expect(screen.getAllByText("jane@example.com")).toHaveLength(2);
     // Hidden fields not visible
     expect(screen.queryByText("Hidden:")).toBeNull();
 
@@ -238,14 +239,14 @@ describe("JobApplicationReviewStep", () => {
       />,
     );
 
-    expect(screen.getByText("No Experience Added")).toBeTruthy();
+    expect(screen.getByText("No Experience added")).toBeTruthy();
 
-    // Expand Work History tab
+    // Expand Work History tab: the expanded body says it too
     const workHistoryTabHeader = screen.getByRole("button", {
       name: /Work History/,
     });
     fireEvent.click(workHistoryTabHeader);
-    expect(screen.getByText("No Experience added")).toBeTruthy();
+    expect(screen.getAllByText("No Experience added")).toHaveLength(2);
   });
 
   it("navigates back when Back button is clicked", () => {
@@ -667,24 +668,98 @@ describe("JobApplicationReviewStep", () => {
   // Spec: JAF-4
   it("shows a formatted summary", () => {
     renderFix("500000");
-    expect(screen.getByText("XXXXXXXX6901 · XXXXXX203Q · 12-10-2001")).toBeTruthy();
+    for (const chip of ["XXXXXXXX6901", "XXXXXX203Q", "12-10-2001"]) expect(screen.getByText(chip)).toBeTruthy();
     expect(screen.getByText("₹5,00,000")).toBeTruthy();
     // The candidate's own identity numbers are shown in full once expanded.
     fireEvent.click(screen.getByRole("button", { name: /^Personal Details Emp Lead/ }));
     expect(screen.getByText("956567826901")).toBeTruthy();
-    expect(screen.getByText("12-10-2001")).toBeTruthy();
+    expect(screen.getAllByText("12-10-2001")).toHaveLength(2);
   });
 
-  // Spec: JAF-5
-  it("keeps the title and summary as separate, wrapping elements", () => {
+  // ── docs/spec/features/job-application-review-cards.md ─────────────────────
+  // Spec: RV-1
+  it("shows how many sections are complete", () => {
+    renderFix("500000");
+    expect(screen.getByRole("heading", { name: "Review all details" })).toBeTruthy();
+    expect(screen.getByText("Check everything below before you submit. Open any section to edit it.")).toBeTruthy();
+    expect(screen.getByText("2 of 2 sections complete")).toBeTruthy();
+    const bar = screen.getByRole("progressbar", { name: "2 of 2 sections complete" });
+    expect(bar).toHaveAttribute("aria-valuenow", "2");
+    expect(bar).toHaveAttribute("aria-valuemax", "2");
+  });
+
+  // Spec: RV-2 — the count and the red box use the same check
+  it("counts a step with a missing or invalid field as incomplete", () => {
+    renderFix("400");
+    expect(screen.getByText("1 of 2 sections complete")).toBeTruthy();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    expect(screen.getByText(/Current CTC must be at least/)).toBeTruthy();
+  });
+
+  // Spec: RV-4, RV-5
+  it("marks complete and incomplete steps", () => {
+    renderFix("");
+    const done = screen.getByRole("button", { name: /^Personal Details Emp Lead/ });
+    // The red box also links to the step; the row is the one that expands.
+    const open = screen.getAllByRole("button", { name: /^Salary Expectation/ }).find((b) => b.hasAttribute("aria-expanded"))!;
+    expect(within(done).getByLabelText("Complete")).toBeTruthy();
+    expect(within(open).getByLabelText("Needs attention")).toBeTruthy();
+    const notFilled = within(open).getByText("Not filled");
+    expect(notFilled.className).toContain("amber");
+  });
+
+  it("shows Not filled muted when the empty step needs nothing", () => {
+    vi.mocked(useJobApp).mockReturnValue({
+      tabs: [mockTabs[0]],
+      stepData: { personal_info: {} },
+    } as any);
+    render(<JobApplicationReviewStep completedSteps={new Set()} goToStep={mockGoToStep} onPrev={mockOnPrev} jobID="job-123" />);
+    const row = screen.getByRole("button", { name: /^Personal Info/ });
+    expect(within(row).getByLabelText("Complete")).toBeTruthy();
+    expect(within(row).getByText("Not filled").className).not.toContain("amber");
+  });
+
+  // Spec: RV-7 — campus keeps problems quiet until the candidate tries to submit
+  it("shows campus problems only after a submit attempt", async () => {
+    renderFix("", { isCampus: true });
+    const row = () => screen.getAllByRole("button", { name: /^Salary Expectation/ }).find((b) => b.hasAttribute("aria-expanded"))!;
+    expect(screen.getByText("1 of 2 sections complete")).toBeTruthy();
+    expect(within(row()).queryByLabelText("Needs attention")).toBeNull();
+    expect(within(row()).getByText("Not filled").className).not.toContain("amber");
+    acceptDeclaration();
+    fireEvent.click(screen.getByRole("button", { name: /Submit Application/ }));
+    expect(within(row()).getByLabelText("Needs attention")).toBeTruthy();
+    expect(within(row()).getByText("Not filled").className).toContain("amber");
+  });
+
+  // Spec: RV-1 — the step sits under the page's own heading
+  it("titles the section below the page heading", () => {
+    renderFix("500000");
+    const heading = screen.getByRole("heading", { name: "Review all details" });
+    expect(heading.tagName).toBe("H2");
+    expect(heading.className).not.toContain("text-2xl");
+  });
+
+  // Spec: RV-3 — the icon is decoration only
+  it("gives each row a decorative icon", () => {
+    renderFix("500000");
+    const row = screen.getByRole("button", { name: /^Salary Expectation/ });
+    expect(row.querySelector('[data-icon="salary"]')?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  // Spec: RV-6 (replaces the JAF-5 summary-line contract)
+  it("keeps the title and chips as separate, wrapping elements", () => {
     renderFix("500000");
     const title = screen.getAllByTestId("review-row-title")[0];
-    const summary = screen.getAllByTestId("review-row-summary")[0];
+    const chips = screen.getAllByTestId("review-row-chips")[0];
     expect(title.className).toContain("break-words");
     expect(title.className).toContain("min-w-0");
     expect(title.className).not.toContain("truncate");
-    expect(summary.className).toContain("min-w-0");
-    expect(summary.className).toContain("truncate");
+    expect(chips.className).toContain("flex-wrap");
+    expect(chips.className).toContain("sm:justify-end");
+    const chip = within(chips).getByText("XXXXXX203Q");
+    expect(chip.className).toContain("truncate");
+    expect(chip).toHaveAttribute("title", "XXXXXX203Q");
     expect(title.parentElement?.className).toContain("flex-col");
     expect(title.parentElement?.className).toContain("sm:flex-row");
   });

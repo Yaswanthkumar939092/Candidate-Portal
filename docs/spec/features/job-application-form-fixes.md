@@ -32,10 +32,10 @@ Described at: Candidate-Portal `main` `4fd6d472b2bc1c81e8e87f208635b991e1f96fb5`
 **JAF-3.** A step name containing `_` and no space is shown humanised in the step nav, the page heading, the review rows and the missing-fields box; a name with spaces is shown unchanged; saved step data keys are unchanged.
 
 <a id="jaf-4"></a>
-**JAF-4.** A collapsed review row shows up to three formatted values joined by ` · `: amounts `₹` Indian-grouped, dates `DD-MM-YYYY`, values of fields with `mask` set shown as their last 4 characters (no field is masked by name); numbers are included as well as strings; a table step shows "N <label> Added" / "No <label> Added"; an empty step shows "Not filled".
+**JAF-4.** A collapsed review row shows up to three formatted values joined by ` · `: amounts `₹` Indian-grouped, dates `DD-MM-YYYY`, values of fields with `mask` set shown as their last 4 characters (no field is masked by name); numbers are included as well as strings; a table step shows "N <label> Added" / "No <label> Added"; an empty step shows "Not filled". *Since `job-application-review-cards.md`: the values are shown as chips (RV-4) and the table wording is "added".*
 
 <a id="jaf-5"></a>
-**JAF-5.** A review row's title is always rendered and may wrap; the summary has its own line below `sm` and shares the line from `sm` up, truncated without pushing the title; the page `<main>` can shrink below its content width.
+**JAF-5.** A review row's title is always rendered and may wrap; the summary has its own line below `sm` and shares the line from `sm` up, truncated without pushing the title; the page `<main>` can shrink below its content width. *Since `job-application-review-cards.md`: the summary line is replaced by chips (RV-6).*
 
 <a id="jaf-6"></a>
 **JAF-6.** The review step refuses to submit while any field fails JAF-1 (or another field rule), listing the step and field, as it does for missing required fields.
@@ -59,8 +59,8 @@ Described at: Candidate-Portal `main` `4fd6d472b2bc1c81e8e87f208635b991e1f96fb5`
 | JAF-1 | `tests/lib/validation/job-application-min-value.test.ts`: `refuses a value under the configured minimum`, `accepts a value at or above it`, `refuses a value that is not a number`, `limits nothing without a configured minimum, whatever the field is called`; the field list carries `min_value` / `mask`: `tests/lib/services/job-application-form-rules.test.ts` |
 | JAF-2 | `tests/components/ui/amount-input-words.test.tsx`: `shows the amount in words below the input`, `groups Indian style and reads lakhs`, `shows no words when empty`, `keeps the adornment inside the input box, not next to the words` |
 | JAF-3 | `tests/lib/utils/job-application-display.test.ts`: `formatStepLabel` cases; `tests/components/jobs/job-applicant/job-application-review-step.test.tsx`: `shows humanised step names`; `tests/components/job-applicant-form.test.tsx`: `shows a humanised step name in the heading` |
-| JAF-4 | `tests/lib/utils/job-application-display.test.ts`: `formatFieldValue` and `buildReviewSummary` cases; review-step test: `shows a formatted summary`, and the updated `renders step tabs, toggle collapse/expand, and displays dynamic summaries` (` · ` separator) |
-| JAF-5 | review-step test: `keeps the title and summary as separate, wrapping elements` (class contract only, see Known gaps) |
+| JAF-4 | `tests/lib/utils/job-application-display.test.ts`: `formatFieldValue` cases and `buildReviewChips: JAF-4 values`; review-step test: `shows a formatted summary`, `renders step tabs, toggle collapse/expand, and displays dynamic summaries` (one chip per value since RV-4) |
+| JAF-5 | review-step test: `keeps the title and chips as separate, wrapping elements` (replaced by RV-6; class contract only, see Known gaps) |
 | JAF-6 | review-step test: `blocks submit while a value is under its configured minimum`, `allows submit once the value meets the minimum` |
 | JAF-7 | cn-recruitment `recruitment/api/v1/test_submit_restriction_message.py`: `test_submit_refused_with_restriction_message`, `test_restriction_without_message_falls_back_to_generic_refusal`, `test_no_restriction_is_not_refused` |
 | JAF-8 | `tests/components/job-applicant-form.test.tsx`: `shows the apply restriction and disables submit`, `shows no restriction when the candidate may apply or the check has not answered`; review-step test: `shows the apply restriction and disables submit`; `tests/lib/services/apply-eligibility.test.ts` |
