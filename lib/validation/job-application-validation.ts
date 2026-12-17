@@ -13,6 +13,9 @@
  *  • A field's configured minimum (`min_value`, Job Applicant Profile Settings
  *    → VALUE RULES) → a filled value must be a number at least that (JAF-1,
  *    docs/spec/features/job-application-form-fixes.md)
+ *  • A date with a latest allowed date (`max_date`, the Date of Birth for the
+ *    opening's minimum age) → must not be after it (MA-3,
+ *    docs/spec/features/job-application-minimum-age.md)
  *
  * More field-level validations can be added to `validateJobAppField` later.
  */
@@ -38,6 +41,9 @@ export interface JobAppField {
   min_value?: number;
   /** Configured exact digit count; 0 or absent = none. */
   digits?: number;
+  /** Latest allowed date and the minimum age behind it (Date of Birth, MA-3). */
+  max_date?: string;
+  minimum_age?: number;
   stage_requirement?: {
     fieldname: string;
     doctype: string;
@@ -48,6 +54,7 @@ export interface JobAppField {
 // ─── Regex patterns ───────────────────────────────────────────────────────────
 
 const PHONE_REGEX = /^\d{10}$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
 // Ignored when counting digits: how people group a number they type. Same rule as
 // the server (cn-recruitment _common._has_digits).
 const DIGIT_GROUPING = /[\s\-.()]/g;
@@ -143,6 +150,15 @@ export function validateJobAppField(
     return {
       type: "min",
       message: `${field.label || field.fieldname} must be at least ${formatFieldValue(field, minimum)}`,
+    };
+  }
+
+  // ── Minimum age (Date of Birth after the latest allowed date) ────────────
+  // ISO dates compare as text; anything else is left to the server's check.
+  if (field.max_date && ISO_DATE.test(normalizedValue) && normalizedValue.slice(0, 10) > field.max_date) {
+    return {
+      type: "minimum_age",
+      message: `You do not meet the minimum age criteria. The minimum required age is ${Number(field.minimum_age) || 18} years.`,
     };
   }
 

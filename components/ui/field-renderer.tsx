@@ -53,6 +53,9 @@ export interface FormField {
   exclude_values?: string[];
   /** Configured exact digit count (Job Applicant Profile Settings); 0/absent = none. */
   digits?: number;
+  /** Latest allowed date, e.g. a Date of Birth that meets the opening's minimum age (MA-2). */
+  max_date?: string;
+  minimum_age?: number;
 }
 
 export interface FieldRendererProps<T extends FormField> {
@@ -641,6 +644,8 @@ const defaultFields: Record<FieldType, FieldConfig<FormField> | null> = {
         const eighteenYearsAgo = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate());
         maxDateAttr = eighteenYearsAgo.toISOString().split("T")[0];
       }
+      // The server's limit for this form, e.g. the opening's minimum age (MA-2).
+      if (field.max_date) maxDateAttr = field.max_date;
       // Date of Joining must be a working day. A native date input cannot grey
       // out individual days, so a holiday or weekly off is refused on pick and
       // explained instead — the same rule the backend enforces on save.

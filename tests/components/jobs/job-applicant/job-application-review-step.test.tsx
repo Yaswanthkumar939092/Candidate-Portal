@@ -782,6 +782,28 @@ describe("JobApplicationReviewStep", () => {
     expect(screen.getByRole("button", { name: /Submit Application/ })).not.toBeDisabled();
   });
 
+  // Spec: MA-3 (docs/spec/features/job-application-minimum-age.md#ma-3)
+  it("blocks submit while the Date of Birth is under the minimum age", () => {
+    const tabs = [
+      {
+        tab: "Basic Information",
+        sections: [
+          {
+            section: "Details",
+            fields: [
+              { fieldname: "date_of_birth", label: "Date of Birth", fieldtype: "Date", reqd: 1, minimum_age: 21, max_date: "2005-12-17" },
+            ],
+          },
+        ],
+      },
+    ];
+    vi.mocked(useJobApp).mockReturnValue({ tabs, stepData: { basic_information: { date_of_birth: "2010-10-20" } } } as any);
+    render(<JobApplicationReviewStep completedSteps={new Set()} goToStep={mockGoToStep} onPrev={mockOnPrev} jobID="job-123" />);
+    acceptDeclaration();
+    expect(screen.getByText(/You do not meet the minimum age criteria. The minimum required age is 21 years./)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Submit Application/ })).toBeDisabled();
+  });
+
   // Spec: JAF-8
   it("shows the apply restriction and disables submit", () => {
     renderFix("500000", { applyBlockedMessage: "You have already joined the organization." });

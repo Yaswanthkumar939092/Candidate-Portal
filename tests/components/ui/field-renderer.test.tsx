@@ -518,6 +518,19 @@ describe("DynamicFieldRenderer", () => {
       expect(input.max).toBe(expectedMax)
     })
 
+    // Spec: MA-2 (docs/spec/features/job-application-minimum-age.md#ma-2)
+    it("caps the date picker at the latest allowed date", () => {
+      const field = { fieldname: "date_of_birth", label: "Date of Birth", fieldtype: "Date", max_date: "2004-12-17", minimum_age: 22 } as FormField
+      const { container } = render(<DynamicFieldRenderer field={field} value="" onChange={vi.fn()} />)
+      expect((container.querySelector('input[type="date"]') as HTMLInputElement).max).toBe("2004-12-17")
+    })
+
+    it("leaves a date without a rule open", () => {
+      const field: FormField = { fieldname: "date_of_birth", label: "Date of Birth", fieldtype: "Date" }
+      const { container } = render(<DynamicFieldRenderer field={field} value="" onChange={vi.fn()} />)
+      expect((container.querySelector('input[type="date"]') as HTMLInputElement).max).toBe("")
+    })
+
     it("does not restrict a family member DOB to candidates aged 18 or older", () => {
       const field: FormField = {
         fieldname: "dob",

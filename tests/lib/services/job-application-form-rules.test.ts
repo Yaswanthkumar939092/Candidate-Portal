@@ -1,5 +1,6 @@
 // Spec: JAF-1, JAF-4 (docs/spec/features/job-application-form-fixes.md#jaf-1);
 //       JDR-1 (docs/spec/features/job-application-digits-rule.md#jdr-1)
+//       MA-1 (docs/spec/features/job-application-minimum-age.md#ma-1)
 // The field list carries the value rules configured in Job Applicant Profile Settings.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { jobApplicationService } from "@/lib/services/jobOpeningService";
@@ -47,5 +48,21 @@ describe("value rules on the application form fields", () => {
     expect((await jobApplicationService.getJobApplicationForm("job1")).fields[0]).toMatchObject({ digits: 0 });
     (FrappeAPI.get as any).mockResolvedValue([raw({ digits: 6 })]);
     expect((await jobApplicationService.getJobApplicationForm("job1", true, "a@b.c")).fields[0]).toMatchObject({ digits: 6 });
+  });
+
+  it("keeps the minimum age rule of the Date of Birth", async () => {
+    (FrappeAPI.get as any).mockImplementation(async (method: string) =>
+      method.endsWith("get_draft")
+        ? {}
+        : [raw({ reference_name: "date_of_birth", fieldtype: "Date", minimum_age: 21, max_date: "2005-12-17" })],
+    );
+    const { fields } = await jobApplicationService.getJobApplicationForm("job1");
+    expect(fields[0]).toMatchObject({ fieldname: "date_of_birth", minimum_age: 21, max_date: "2005-12-17" });
+  });
+
+  it("keeps it on the campus form too", async () => {
+    (FrappeAPI.get as any).mockResolvedValue([raw({ reference_name: "date_of_birth", fieldtype: "Date", minimum_age: 18, max_date: "2008-12-17" })]);
+    const { fields } = await jobApplicationService.getJobApplicationForm("job1", true, "a@b.c");
+    expect(fields[0]).toMatchObject({ minimum_age: 18, max_date: "2008-12-17" });
   });
 });
