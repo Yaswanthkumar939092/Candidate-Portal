@@ -25,6 +25,7 @@ import { toDraftFormData } from "@/lib/utils/draftPayload";
 import {
   validateJobAppField,
 } from "@/lib/validation/job-application-validation";
+import { MAX_UPLOAD_MB } from "@/lib/upload-limits";
 
 // Draft saves run one after another (see persistDraft).
 let draftSaveQueue: Promise<void> = Promise.resolve();
@@ -412,7 +413,7 @@ export function JobApplicationStep({
 
   // What the careers upload method accepts (cn-recruitment, OPS-1018); the file picker offers only these.
   const careersAccept = isCampus ? undefined : ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg";
-  const careersHelp = isCampus ? undefined : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)";
+  const careersHelp = isCampus ? undefined : `PDF, DOC, DOCX, TXT, PNG or JPG (max. ${MAX_UPLOAD_MB} MB)`;
 
   const fieldOverrides = {
     Attach: {
@@ -428,9 +429,9 @@ export function JobApplicationStep({
           required={!!(field.is_mandatory || field.reqd)}
           helpText={
             field.fieldname === "custom_bank_statement_attachment"
-              ? "Upload proof with visible account number and IFSC code (max. 5MB)"
+              ? `Upload proof with visible account number and IFSC code (max. ${MAX_UPLOAD_MB} MB)`
               : field.fieldname === "custom_communication_address_proof"
-              ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
+              ? `Proof can be anything including lease agreement, electricity bill, etc. (max. ${MAX_UPLOAD_MB} MB)`
               : careersHelp
           }
           value={value as string}
@@ -456,9 +457,9 @@ export function JobApplicationStep({
           required={!!(field.is_mandatory || field.reqd)}
           helpText={
             field.fieldname === "custom_bank_statement_attachment"
-              ? "Upload proof with visible account number and IFSC code (max. 5MB)"
+              ? `Upload proof with visible account number and IFSC code (max. ${MAX_UPLOAD_MB} MB)`
               : field.fieldname === "custom_communication_address_proof"
-              ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
+              ? `Proof can be anything including lease agreement, electricity bill, etc. (max. ${MAX_UPLOAD_MB} MB)`
               : careersHelp
           }
           value={value as string}

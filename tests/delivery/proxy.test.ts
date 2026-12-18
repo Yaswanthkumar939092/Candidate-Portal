@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { GET as backendProxy } from "../../app/backend/[...path]/route";
+import { GET as backendProxy, maxDuration } from "../../app/backend/[...path]/route";
 import { GET as healthGet } from "../../app/api/health/route";
 
 // A per-case fetch stub so we can inspect what the proxy sent upstream without
@@ -376,4 +376,9 @@ it("does not open apply eligibility's neighbours", async () => {
   vi.stubEnv("FRAPPE_BASE_URL", "http://frappe:8000");
   await expectDenied("http://portal/backend/api/method/recruitment.api.channels.careers.get_apply_eligibilityx");
   await expectDenied("http://portal/backend/api/method/recruitment.api.channels.careers.get_apply_restriction");
+});
+
+// Spec: UL-6 (docs/spec/features/upload-size-and-errors.md)
+it("lets a call run 60 seconds, the server's resume-match limit", () => {
+  expect(maxDuration).toBe(60);
 });

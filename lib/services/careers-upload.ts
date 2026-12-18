@@ -6,7 +6,7 @@
 // field's value when the application is saved or submitted.
 
 import { frappeApiBase } from "../frappe-base";
-import { frappeErrorMessage } from "../frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "../upload-limits";
 
 const METHOD = "recruitment.api.channels.careers.upload_application_file";
 const PRE_OFFER_METHOD = "recruitment.api.channels.pre_offer.upload_pre_offer_file";
@@ -41,6 +41,8 @@ export async function uploadPreOfferFile(
 }
 
 async function postParkedUpload(method: string, form: FormData): Promise<{ file_url: string; file_name: string }> {
+  const file = form.get("file");
+  if (file instanceof File) assertUploadSize(file);
   const res = await fetch(`${frappeApiBase()}/api/method/${method}`, {
     method: "POST",
     body: form,
@@ -57,7 +59,7 @@ async function postParkedUpload(method: string, form: FormData): Promise<{ file_
   // The method answers 400 with { success: false, message } for a refused file.
   if (!res.ok || !message || message.success === false || !message.data?.file_url) {
     const refused = typeof message?.message === "string" && message.message.trim() ? message.message : "";
-    throw new Error(refused || frappeErrorMessage(body, "Upload failed. Please try again."));
+    throw new Error(refused || uploadFailureMessage(res.status, body, "Upload failed. Please try again."));
   }
   return message.data;
 }

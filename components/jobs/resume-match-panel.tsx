@@ -5,6 +5,7 @@ import { FileText, Loader2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { acceptAttribute, resumeFileProblem, type ResumeMatchConfig } from "@/lib/careers/resume-match";
+import { uploadLimitMb } from "@/lib/upload-limits";
 
 interface ResumeMatchPanelProps {
   config: ResumeMatchConfig;
@@ -106,7 +107,7 @@ export function ResumeMatchPanel({ config, file, matching, matched, error, missi
         </span>
         <span className="text-xs text-muted-foreground">
           {(config.accepted_extensions ?? []).map((e) => e.toUpperCase()).join(", ")}
-          {config.max_mb ? `, up to ${config.max_mb} MB.` : "."} Your resume is not saved unless you apply.
+          {`, up to ${uploadLimitMb(config.max_mb)} MB.`} Your resume is not saved unless you apply.
         </span>
       </button>
       {shown && (

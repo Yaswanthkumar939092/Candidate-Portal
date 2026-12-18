@@ -14,6 +14,7 @@ import {
   AlertCircle,
   Loader2,
 } from "lucide-react";
+import { MAX_UPLOAD_MB, uploadSizeError } from "@/lib/upload-limits";
 
 interface UploadedFile {
   id: string;
@@ -54,7 +55,7 @@ const ACCEPTED_FILE_TYPES = {
 
 export function DocumentUpload({
   accept = ".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp",
-  maxSize = 10, // 10MB default
+  maxSize = MAX_UPLOAD_MB, // the portal-wide upload limit (lib/upload-limits.ts)
   maxFiles = 5,
   multiple = true,
   onUpload,
@@ -62,7 +63,7 @@ export function DocumentUpload({
   existingFiles = [],
   className,
   placeholder = "Click to upload or drag and drop",
-  description = "PDF, DOC, DOCX, TXT, JPG, PNG up to 10MB",
+  description = `PDF, DOC, DOCX, TXT, JPG, PNG up to ${MAX_UPLOAD_MB} MB`,
 }: DocumentUploadProps) {
   const [files, setFiles] = useState<UploadedFile[]>(existingFiles);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -86,9 +87,8 @@ export function DocumentUpload({
   };
 
   const validateFile = (file: File): string | null => {
-    if (file.size > maxSize * 1024 * 1024) {
-      return `File size must be less than ${maxSize}MB`;
-    }
+    const tooLarge = uploadSizeError(file, maxSize);
+    if (tooLarge) return tooLarge;
 
     const acceptedTypes = accept.split(",").map((type) => type.trim());
     const fileExtension = "." + file.name.split(".").pop()?.toLowerCase();

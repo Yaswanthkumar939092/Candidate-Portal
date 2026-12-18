@@ -3,6 +3,7 @@
 
 import { frappeApiBase } from "../frappe-base";
 import { frappeErrorMessage } from "../frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "../upload-limits";
 
 const API = "recruitment.api.unassigned_candidate";
 
@@ -32,6 +33,7 @@ export const unassignedPoolService = {
 
   /** Throws the server's message when the resume is refused (type, size, content, consent, page off). */
   async submitResume(file: File, consent: boolean): Promise<void> {
+    assertUploadSize(file);
     const form = new FormData();
     form.append("file", file);
     form.append("consent", consent ? "1" : "0");
@@ -50,7 +52,7 @@ export const unassignedPoolService = {
     const message = (body as { message?: { success?: boolean; message?: string } }).message;
     if (!res.ok || !message || message.success === false) {
       const refused = typeof message?.message === "string" && message.message.trim() ? message.message : "";
-      throw new Error(refused || frappeErrorMessage(body, "Upload failed. Please try again."));
+      throw new Error(refused || uploadFailureMessage(res.status, body, "Upload failed. Please try again."));
     }
   },
 };

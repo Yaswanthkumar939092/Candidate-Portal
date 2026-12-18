@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSubmitPoolResume, useUnassignedPoolConfig } from "@/lib/hooks/useUnassignedPool";
+import { uploadLimitMb, uploadSizeError } from "@/lib/upload-limits";
 
 /**
  * Page 3, "Couldn't find a relevant job" (helpdesk 4490, PWHR-3059). The candidate accepts the consent notice
@@ -45,9 +46,10 @@ export default function NoRelevantJobPage() {
       setError(`Upload a ${types} file.`);
       return;
     }
-    if (picked.size > config.max_file_mb * 1024 * 1024) {
+    const tooLarge = uploadSizeError(picked, config.max_file_mb);
+    if (tooLarge) {
       setFile(null);
-      setError(`The file is larger than ${config.max_file_mb} MB.`);
+      setError(tooLarge);
       return;
     }
     setFile(picked);
@@ -137,7 +139,7 @@ export default function NoRelevantJobPage() {
               {file ? file.name : "Drop your resume here or click to browse"}
             </span>
             <span className="text-xs text-muted-foreground">
-              {types}, up to {config.max_file_mb} MB.
+              {types}, up to {uploadLimitMb(config.max_file_mb)} MB.
             </span>
           </button>
 

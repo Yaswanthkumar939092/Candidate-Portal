@@ -81,7 +81,8 @@ describe("FrappeAPI error text", () => {
     await expect(FrappeAPI.get("m")).rejects.toThrow("API request failed: Internal Server Error")
 
     failWith(502, "", "<html>", false)
-    await expect(FrappeAPI.get("m")).rejects.toThrow("API request failed (502)")
+    // UL-4: a non-Frappe 502 (gateway or proxy) names the cause instead of the status.
+    await expect(FrappeAPI.get("m")).rejects.toThrow("We couldn't reach the server. Please try again in a minute.")
   })
 
   // Spec: CAND-02-A1.3B (docs/spec/clauses/02-api-client-and-backend-contract.md#cand-02-a1-3b)

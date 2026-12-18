@@ -4,6 +4,7 @@
 
 import { frappeApiBase } from "../frappe-base";
 import { frappeErrorMessage } from "../frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "../upload-limits";
 import type { DirectApplicantFormData, LinkOption } from "../types/direct-applicant-form";
 
 const API = "recruitment.api.direct_applicant_portal";
@@ -25,7 +26,7 @@ async function request<T>(method: string, init: RequestInit & { params?: Record<
     /* non-JSON */
   }
   if (!res.ok) {
-    throw new Error(frappeErrorMessage(body, "Something went wrong. Please try again."));
+    throw new Error(uploadFailureMessage(res.status, body, "Something went wrong. Please try again."));
   }
   return (body as { message: T }).message;
 }
@@ -72,7 +73,8 @@ export const directApplicantFormService = {
     });
   },
 
-  uploadFile: (access: FormAccess, fieldname: string, file: File, childFieldname?: string) => {
+  uploadFile: async (access: FormAccess, fieldname: string, file: File, childFieldname?: string) => {
+    assertUploadSize(file);
     const { method, params } = via(access, "upload_file", "upload_my_file");
     const form = new FormData();
     Object.entries(params).forEach(([k, v]) => form.append(k, v));

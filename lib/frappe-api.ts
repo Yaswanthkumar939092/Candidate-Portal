@@ -1,7 +1,7 @@
 // src/lib/frappe-api.ts
 
 import { frappeApiBase } from "@/lib/frappe-base";
-import { frappeErrorMessage } from "@/lib/frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "@/lib/upload-limits";
 
 // In the browser this returns the same-origin proxy prefix ("/backend") so the
 // session cookie stays first-party (iOS Safari ITP-safe); on the server it
@@ -16,13 +16,14 @@ async function handleResponseError(res: Response): Promise<never> {
   try {
     body = await res.json();
   } catch {
-    throw new Error(fallback);
+    // Not a Frappe reply: Vercel or the gateway stopped the request (413, 502, 504).
+    throw new Error(uploadFailureMessage(res.status, {}, fallback));
   }
   // Custom endpoints may return { message } on error; frappe.throw() uses _server_messages.
   const message = (body as { message?: unknown } | null)?.message;
   const custom = (message as { message?: unknown } | null)?.message ?? message;
   if (typeof custom === "string" && custom.trim()) throw new Error(custom);
-  throw new Error(frappeErrorMessage(body, fallback));
+  throw new Error(uploadFailureMessage(res.status, body, fallback));
 }
 
 export const FrappeAPI = {
@@ -31,6 +32,7 @@ export const FrappeAPI = {
     docName?: string,
     doctype?: string
   ) => {
+    assertUploadSize(file);
     const formData = new FormData();
     formData.append("file", file);
 

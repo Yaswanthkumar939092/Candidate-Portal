@@ -71,7 +71,7 @@ describe("DocumentUpload", () => {
 
     await user.upload(input, file)
 
-    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining("File size must be less than"))
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining("is larger than"))
     alertSpy.mockRestore()
   })
 

@@ -26,7 +26,9 @@ describe("unassignedPoolService.submitResume", () => {
 
   it("falls back to a plain message when the answer is not JSON", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502 })));
-    await expect(unassignedPoolService.submitResume(new File(["x"], "cv.pdf"), true)).rejects.toThrow("Upload failed. Please try again.");
+    await expect(unassignedPoolService.submitResume(new File(["x"], "cv.pdf"), true)).rejects.toThrow(
+      "We couldn't reach the server. Please try again in a minute.",
+    );
   });
 });
 

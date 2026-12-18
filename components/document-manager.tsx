@@ -32,6 +32,7 @@ import {
 import { cn } from "@/lib/utils";
 import { DocumentUpload } from "./document-upload";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { MAX_UPLOAD_MB } from "@/lib/upload-limits";
 
 export interface ManagedDocument {
   id: string;
@@ -377,7 +378,7 @@ export function DocumentManager({
                 multiple={true}
                 maxFiles={10}
                 placeholder="Select files to upload"
-                description="PDF, DOC, DOCX, PNG, JPG up to 10MB each"
+                description={`PDF, DOC, DOCX, PNG, JPG up to ${MAX_UPLOAD_MB} MB each`}
               />
 
               {!uploadCategory && (

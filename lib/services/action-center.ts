@@ -1,7 +1,7 @@
 
 import { FrappeAPI } from "../frappe-api";
 import { frappeApiBase } from "../frappe-base";
-import { frappeErrorMessage } from "../frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "../upload-limits";
 import type { RequestTypeOption } from "../action-center-labels";
 export const ActionCenterDataService = {
   getActionCenterData: async (userEmail: string) => {
@@ -47,6 +47,7 @@ export interface RaiseRequestPayload {
 export const CandidateRaiseRequestService = {
   /** One multipart POST: the type, the description and an optional PDF/PNG/JPEG file. */
   createCandidateRaiseRequest: async (payload: RaiseRequestPayload): Promise<{ status: string; name: string }> => {
+    if (payload.file) assertUploadSize(payload.file);
     const form = new FormData();
     form.append("request_type", payload.request_type);
     form.append("description", payload.description);
@@ -65,7 +66,7 @@ export const CandidateRaiseRequestService = {
       /* non-JSON */
     }
     if (!res.ok) {
-      throw new Error(frappeErrorMessage(body, "Could not create the request. Please try again."));
+      throw new Error(uploadFailureMessage(res.status, body, "Could not create the request. Please try again."));
     }
     return (body as { message: { status: string; name: string } }).message;
   },

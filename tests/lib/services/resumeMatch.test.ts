@@ -47,8 +47,15 @@ describe("resumeMatchService.match", () => {
     await expect(resumeMatchService.match(new File(["x"], "cv.pdf"))).rejects.toThrow("No readable text was found in the resume.");
   });
 
-  it("throws a plain message for an unreadable reply", async () => {
+  it("names the cause when a gateway answers instead of the server (UL-4)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>", { status: 502 })));
+    await expect(resumeMatchService.match(new File(["x"], "cv.pdf"))).rejects.toThrow(
+      "We couldn't reach the server. Please try again in a minute.",
+    );
+  });
+
+  it("keeps the plain fallback for an unreadable reply with no known cause", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>", { status: 500 })));
     await expect(resumeMatchService.match(new File(["x"], "cv.pdf"))).rejects.toThrow("We could not read that resume. Please try again.");
   });
 });

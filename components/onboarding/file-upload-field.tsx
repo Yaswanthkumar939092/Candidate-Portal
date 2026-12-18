@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { ResubmitButton } from "@/components/ui/field-renderer";
+import { MAX_UPLOAD_MB, uploadSizeError } from "@/lib/upload-limits";
 
 interface FileUploadFieldProps {
   label: string;
@@ -51,7 +52,7 @@ export function FileUploadField({
   label,
   required = false,
   accept = ".svg,.png,.jpg,.jpeg,.pdf",
-  helpText = "SVG, PNG, JPG or PDF (max. 5MB)",
+  helpText = `SVG, PNG, JPG or PDF (max. ${MAX_UPLOAD_MB} MB)`,
   value,
   onChange,
   disabled = false,
@@ -103,8 +104,9 @@ export function FileUploadField({
       
       setInternalError(null);
       
-      if (file.size > 5 * 1024 * 1024) {
-        setInternalError("File size must be less than 5MB");
+      const tooLarge = uploadSizeError(file);
+      if (tooLarge) {
+        setInternalError(tooLarge);
         return;
       }
 

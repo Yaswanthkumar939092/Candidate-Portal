@@ -7,7 +7,7 @@
 // attached to that candidate's onboarding.
 
 import { frappeApiBase } from "../frappe-base";
-import { frappeErrorMessage } from "../frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "../upload-limits";
 
 const API = "recruitment.api.onboarding_files";
 
@@ -15,6 +15,7 @@ export async function uploadMyOnboardingFile(
   file: File,
   fieldname: string,
 ): Promise<{ file_url: string; file_name: string }> {
+  assertUploadSize(file);
   const form = new FormData();
   form.append("fieldname", fieldname);
   form.append("file", file);
@@ -31,7 +32,7 @@ export async function uploadMyOnboardingFile(
     /* non-JSON */
   }
   if (!res.ok) {
-    throw new Error(frappeErrorMessage(body, "Upload failed. Please try again."));
+    throw new Error(uploadFailureMessage(res.status, body, "Upload failed. Please try again."));
   }
   return (body as { message: { file_url: string; file_name: string } }).message;
 }

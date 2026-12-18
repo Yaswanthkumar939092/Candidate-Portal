@@ -132,7 +132,7 @@ describe("resume file checks", () => {
   it("rejects a wrong type, an empty file and an oversized file", () => {
     expect(resumeFileProblem(new File(["x"], "cv.exe"), config)).toBe("Upload a PDF, DOCX file.");
     expect(resumeFileProblem(new File([], "cv.pdf"), config)).toBe("That file is empty.");
-    expect(resumeFileProblem(new File([new Uint8Array(1024 * 1024 + 1)], "cv.pdf"), config)).toBe("The resume must be under 1 MB.");
+    expect(resumeFileProblem(new File([new Uint8Array(1024 * 1024 + 1)], "cv.pdf"), config)).toBe("This file is larger than 1 MB. Please upload a smaller file.");
   });
 });
 
