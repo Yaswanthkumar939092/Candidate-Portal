@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { FALLBACK_REQUEST_TYPES, type RequestTypeOption } from "@/lib/action-center-labels"
+import { MAX_UPLOAD_MB, uploadSizeError } from "@/lib/upload-limits"
 
 interface RaiseRequestDialogProps {
   open: boolean
@@ -107,8 +108,9 @@ export function RaiseRequestDialog({
 
     setError(null)
 
-    if (file.size > 5 * 1024 * 1024) {
-      setError("File size must be less than 5MB")
+    const tooLarge = uploadSizeError(file)
+    if (tooLarge) {
+      setError(tooLarge)
       return
     }
     if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) {
@@ -224,7 +226,7 @@ export function RaiseRequestDialog({
         or drag and drop
       </p>
       <p className="text-xs text-[#667085] dark:text-slate-400 font-medium">
-        PNG, JPG or PDF (max. 5MB)
+        PNG, JPG or PDF (max. {MAX_UPLOAD_MB} MB)
       </p>
     </div>
   </div>

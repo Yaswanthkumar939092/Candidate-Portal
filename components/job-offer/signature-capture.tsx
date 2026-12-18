@@ -22,7 +22,9 @@ interface SignatureCaptureProps {
 
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
 // The backend refuses anything much past this; say so before the upload.
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+// The image is sent as base64 text, a third larger than the file: 3 MB stays under the
+// portal's 4 MB upload limit (docs/spec/features/upload-size-and-errors.md, UL-5).
+const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 
 /**
  * Draw-or-upload signature box for accepting an offer.
@@ -277,7 +279,7 @@ function SignatureUpload({
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      onError("The image is larger than 5 MB. Please choose a smaller one.");
+      onError("The image is larger than 3 MB. Please choose a smaller one.");
       return;
     }
     const reader = new FileReader();
@@ -321,7 +323,7 @@ function SignatureUpload({
         >
           <Upload className="h-5 w-5" />
           <span>Upload an image of your signature</span>
-          <span className="text-[0.7rem]">PNG or JPG, up to 5 MB</span>
+          <span className="text-[0.7rem]">PNG or JPG, up to 3 MB</span>
         </button>
       )}
       <input

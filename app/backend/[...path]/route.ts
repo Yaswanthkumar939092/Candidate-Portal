@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+// The server answers a resume match within its own 60 s limit; the function must not be cut off
+// sooner on a plan with a shorter default (docs/spec/features/upload-size-and-errors.md, UL-6).
+export const maxDuration = 60;
 // `/backend` is a thin per-request proxy: nothing in it is safe to cache,
 // and we need the real browser Cookie header on every call for session auth.
 export const dynamic = "force-dynamic";

@@ -46,12 +46,12 @@ describe("SignatureCapture", () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it("refuses an image over 5 MB", () => {
+  it("refuses an image over 3 MB (UL-5)", () => {
     const onChange = vi.fn()
     render(<SignatureCapture allowDraw={false} allowUpload value={null} onChange={onChange} />)
-    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.jpg", { type: "image/jpeg" })
+    const big = new File([new Uint8Array(3 * 1024 * 1024 + 1)], "big.jpg", { type: "image/jpeg" })
     pick(big)
-    expect(screen.getByText(/larger than 5 mb/i)).toBeInTheDocument()
+    expect(screen.getByText(/larger than 3 mb/i)).toBeInTheDocument()
     expect(onChange).not.toHaveBeenCalled()
   })
 

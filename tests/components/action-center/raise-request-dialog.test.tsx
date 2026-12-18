@@ -440,7 +440,7 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     expect(screen.queryByText("logo.svg")).toBeNull()
   })
 
-  it("refuses a file over 5MB", async () => {
+  it("refuses a file over 4 MB (UL-1)", async () => {
     const { container } = renderDialog()
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
     const big = new File(["x"], "big.pdf", { type: "application/pdf" })
@@ -449,7 +449,7 @@ describe("RaiseRequestDialog – Targeted Lines & Flows", () => {
     fireEvent.change(fileInput, { target: { files: [big] } })
 
     await waitFor(() => {
-      expect(screen.getByText("File size must be less than 5MB")).toBeTruthy()
+      expect(screen.getByText("This file is larger than 4 MB. Please upload a smaller file.")).toBeTruthy()
     })
     expect(screen.queryByText("big.pdf")).toBeNull()
   })

@@ -25,6 +25,16 @@ beforeEach(() => {
 });
 
 describe("Couldn't find a relevant job page", () => {
+  // UL-2, UL-3: the help text shows the limit that really applies.
+  it("shows 4 MB when the server allows more, and the server's limit when it is smaller", () => {
+    const { unmount } = render(<NoRelevantJobPage />);
+    expect(screen.getByText("PDF, DOCX, up to 4 MB.")).toBeTruthy();
+    unmount();
+    config.mockReturnValue({ ...ON, data: { ...ON.data, max_file_mb: 2 } });
+    render(<NoRelevantJobPage />);
+    expect(screen.getByText("PDF, DOCX, up to 2 MB.")).toBeTruthy();
+  });
+
   it("shows the consent notice from settings and keeps Submit disabled until a file and consent are given", () => {
     render(<NoRelevantJobPage />);
     expect(screen.getByText("I agree to be contacted.")).toBeTruthy();
@@ -50,7 +60,7 @@ describe("Couldn't find a relevant job page", () => {
     const big = new File(["x"], "cv.pdf");
     Object.defineProperty(big, "size", { value: 5 * 1024 * 1024 + 1 });
     pick(big);
-    expect(screen.getByRole("alert").textContent).toContain("5 MB");
+    expect(screen.getByRole("alert").textContent).toBe("This file is larger than 4 MB. Please upload a smaller file.");
   });
 
   it("submits the file with consent and shows the confirmation", async () => {

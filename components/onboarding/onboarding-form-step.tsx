@@ -30,6 +30,7 @@ import { evaluateDependsOn } from "@/lib/onboarding-utils";
 import { validateOnboardingStep } from "@/lib/validation/onboarding-validation";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MAX_UPLOAD_MB } from "@/lib/upload-limits";
 
 const IS_FRESHER_FIELDNAME = "is_fresher";
 const EMPLOYMENT_TABLE_FIELDNAME = "custom_jf_employment";
@@ -580,9 +581,9 @@ export function OnboardingFormStep({
             required={!!(field.is_mandatory || field.reqd)}
             helpText={
               field.fieldname === "custom_bank_statement_attachment"
-                ? "Upload proof with visible account number and IFSC code (max. 5MB)"
+                ? `Upload proof with visible account number and IFSC code (max. ${MAX_UPLOAD_MB} MB)`
                 : field.fieldname === "custom_communication_address_proof"
-                ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
+                ? `Proof can be anything including lease agreement, electricity bill, etc. (max. ${MAX_UPLOAD_MB} MB)`
                 : undefined
             }
             value={value as string}
@@ -621,9 +622,9 @@ export function OnboardingFormStep({
             required={!!(field.is_mandatory || field.reqd)}
             helpText={
               field.fieldname === "custom_bank_statement_attachment"
-                ? "Upload proof with visible account number and IFSC code (max. 5MB)"
+                ? `Upload proof with visible account number and IFSC code (max. ${MAX_UPLOAD_MB} MB)`
                 : field.fieldname === "custom_communication_address_proof"
-                ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
+                ? `Proof can be anything including lease agreement, electricity bill, etc. (max. ${MAX_UPLOAD_MB} MB)`
                 : undefined
             }
             value={value as string}

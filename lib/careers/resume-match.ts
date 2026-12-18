@@ -1,4 +1,5 @@
 import { matchesOpeningSearch } from "@/lib/careers/openings";
+import { uploadSizeError } from "../upload-limits";
 
 /**
  * Resume-to-job match on Open Jobs (PWHR-3056). The server parses the resume and scores
@@ -170,6 +171,5 @@ export function resumeFileProblem(file: File, config: ResumeMatchConfig): string
     return `Upload a ${allowed.map((e) => e.toUpperCase()).join(", ")} file.`;
   }
   if (!file.size) return "That file is empty.";
-  if (config.max_mb && file.size > config.max_mb * 1024 * 1024) return `The resume must be under ${config.max_mb} MB.`;
-  return null;
+  return uploadSizeError(file, config.max_mb);
 }

@@ -516,6 +516,14 @@ describe("OpenJobsPage - loading on scroll (RM-15..RM-18)", () => {
     expect(screen.getByText("30 jobs")).toBeInTheDocument();
   });
 
+  // UL-2, UL-3: the drop zone shows the limit that really applies (4 MB through the portal).
+  it("shows the real upload limit on the resume drop zone", () => {
+    mockMatchConfig.mockReturnValue({ enabled: true, accepted_extensions: ["pdf"], max_mb: 5, min_percent: 0 });
+    mockList(page(1, 12, 1, false));
+    render(<OpenJobsPage />);
+    expect(screen.getByText(/PDF, up to 4 MB\. Your resume is not saved unless you apply\./)).toBeInTheDocument();
+  });
+
   // RM-16
   it("shows the next rows of the ranked list without calling the server", async () => {
     mockMatchConfig.mockReturnValue({ enabled: true, accepted_extensions: ["pdf"], max_mb: 5, min_percent: 0 });

@@ -13,6 +13,7 @@ import { DynamicFieldRenderer } from "@/components/ui/field-renderer";
 import { cn } from "@/lib/utils";
 import { usePreOffer } from "@/lib/contexts/pre-offer-context";
 import { PreOfferTableField } from "./ChildTable";
+import { MAX_UPLOAD_MB } from "@/lib/upload-limits";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -225,10 +226,10 @@ export function PreOfferStep({
           required={!!(field.is_mandatory || field.reqd)}
           helpText={
             field.fieldname === "custom_bank_statement_attachment"
-              ? "Upload proof with visible account number and IFSC code (max. 5MB)"
+              ? `Upload proof with visible account number and IFSC code (max. ${MAX_UPLOAD_MB} MB)`
               : field.fieldname === "custom_communication_address_proof"
-              ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)"
+              ? `Proof can be anything including lease agreement, electricity bill, etc. (max. ${MAX_UPLOAD_MB} MB)`
+              : `PDF, DOC, DOCX, TXT, PNG or JPG (max. ${MAX_UPLOAD_MB} MB)`
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}
@@ -253,10 +254,10 @@ export function PreOfferStep({
           required={!!(field.is_mandatory || field.reqd)}
           helpText={
             field.fieldname === "custom_bank_statement_attachment"
-              ? "Upload proof with visible account number and IFSC code (max. 5MB)"
+              ? `Upload proof with visible account number and IFSC code (max. ${MAX_UPLOAD_MB} MB)`
               : field.fieldname === "custom_communication_address_proof"
-              ? "Proof can be anything including lease agreement, electricity bill, etc. (max. 5MB)"
-              : "PDF, DOC, DOCX, TXT, PNG or JPG (max. 5MB)"
+              ? `Proof can be anything including lease agreement, electricity bill, etc. (max. ${MAX_UPLOAD_MB} MB)`
+              : `PDF, DOC, DOCX, TXT, PNG or JPG (max. ${MAX_UPLOAD_MB} MB)`
           }
           value={value as string}
           onChange={handleFileUpload(field.fieldname)}

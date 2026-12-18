@@ -5,7 +5,7 @@
 
 import { FrappeAPI } from "../frappe-api";
 import { frappeApiBase } from "../frappe-base";
-import { frappeErrorMessage } from "../frappe-error";
+import { assertUploadSize, uploadFailureMessage } from "../upload-limits";
 import type { ResumeMatchConfig, ResumeMatchResult } from "../careers/resume-match";
 
 const CONFIG = "recruitment.api.resume_match.get_match_config";
@@ -27,6 +27,7 @@ export const resumeMatchService = {
   },
 
   match: async (file: File): Promise<ResumeMatchResult> => {
+    assertUploadSize(file);
     const form = new FormData();
     form.append("file", file);
     const res = await fetch(`${frappeApiBase()}/api/method/${MATCH}`, {
@@ -43,7 +44,7 @@ export const resumeMatchService = {
     }
     const result = readMatchResult(body);
     if (!res.ok || !result) {
-      throw new Error(frappeErrorMessage(body, "We could not read that resume. Please try again."));
+      throw new Error(uploadFailureMessage(res.status, body, "We could not read that resume. Please try again."));
     }
     return result;
   },

@@ -20,7 +20,7 @@ beforeEach(() => {
 describe("FileUploadField size and type handling", () => {
   // Spec: CAND-06-A5.2A (docs/spec/clauses/06-onboarding-components.md#cand-06-a5-2a)
   // Characterization: pins current behaviour, not endorsed.
-  it("refuses a file larger than 5 MB with an inline message and makes no upload call", async () => {
+  it("refuses a file larger than 4 MB (UL-1) with an inline message and makes no upload call", async () => {
     render(<FileUploadField label="Address proof" onChange={onChange} />)
     const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "CAND-TEST-0001-big.pdf", {
       type: "application/pdf",
@@ -28,7 +28,7 @@ describe("FileUploadField size and type handling", () => {
     fireEvent.change(screen.getByLabelText("Address proof", { selector: 'input[type="file"]' }), {
       target: { files: [big] },
     })
-    expect(await screen.findByText("File size must be less than 5MB")).toBeTruthy()
+    expect(await screen.findByText("This file is larger than 4 MB. Please upload a smaller file.")).toBeTruthy()
     expect(h.upload).not.toHaveBeenCalled()
     expect(onChange).not.toHaveBeenCalled()
   })

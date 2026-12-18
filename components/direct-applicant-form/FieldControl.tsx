@@ -18,6 +18,7 @@ import { directApplicantFormService, type FormAccess } from "@/lib/services/dire
 import type { LinkOption } from "@/lib/types/direct-applicant-form";
 import { cn, isMonetaryField } from "@/lib/utils";
 import { AmountInput } from "@/components/ui/amount";
+import { MAX_UPLOAD_MB, uploadSizeError } from "@/lib/upload-limits";
 
 export interface ControlField {
   fieldname: string;
@@ -68,12 +69,12 @@ const FILE_KINDS: [string, string[]][] = [
   ["Word", [".doc", ".docx"]],
 ];
 
-/** ".pdf,.jpg,.jpeg,.png" -> "JPEG, PNG and PDF only, up to 5 MB" */
+/** ".pdf,.jpg,.jpeg,.png" -> "JPEG, PNG and PDF only, up to 4 MB" */
 function fileHint(accept: string) {
   const exts = accept.toLowerCase().split(",").map((e) => e.trim());
   const kinds = FILE_KINDS.filter(([, list]) => list.some((e) => exts.includes(e))).map(([kind]) => kind);
   const names = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]}` : kinds[0];
-  return names ? `${names} only, up to 5 MB` : "Up to 5 MB";
+  return names ? `${names} only, up to ${MAX_UPLOAD_MB} MB` : `Up to ${MAX_UPLOAD_MB} MB`;
 }
 
 export function FieldControl(props: FieldControlProps) {
@@ -228,8 +229,9 @@ function AttachControl({ access, field, value, onChange, parentFieldname, disabl
   const pick = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
-    if (file.size > 5 * 1024 * 1024) {
-      setError("File size must be less than 5 MB");
+    const tooLarge = uploadSizeError(file);
+    if (tooLarge) {
+      setError(tooLarge);
       return;
     }
     setUploading(true);
